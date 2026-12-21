@@ -158,6 +158,7 @@ impl Local {
         );
         let mut last = 0;
         loop {
+            ensure!(self.available(), "Workspace paused.");
             let batch = self.db.unseen(&self.id, last, 512)?;
             if batch.is_empty() {
                 break;

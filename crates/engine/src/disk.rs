@@ -137,10 +137,8 @@ impl Filters {
             format!("{parent}/.gitignore")
         };
         let matcher = compile_rules(&source, text)?;
-        if !matcher.is_empty() {
-            self.git
-                .insert(parent.to_owned(), (matcher, blake3::hash(text.as_bytes())));
-        }
+        self.git
+            .insert(parent.to_owned(), (matcher, blake3::hash(text.as_bytes())));
         Ok(())
     }
 
@@ -437,6 +435,23 @@ impl Root {
         }
     }
 
+    // A large initial index may take minutes. Don't expose a snapshot made
+    // with an older version of a rule file that changed during that walk.
+    fn verify_git(&self, rules: &Filters) -> Result<()> {
+        for (parent, (_, expected)) in &rules.git {
+            let name = if parent.is_empty() {
+                ".gitignore".into()
+            } else {
+                format!("{parent}/.gitignore")
+            };
+            ensure!(
+                blake3::hash(self.read_filter(&name)?.as_bytes()) == *expected,
+                "{name} changed during the scan. Check the folder again."
+            );
+        }
+        Ok(())
+    }
+
     /// Look only along this relative path. A hypothetical path may not exist.
     pub fn test_path(&self, draft: &str, input: &str) -> Result<RuleMatch> {
         let shared = test_rules(draft, input)?;
@@ -590,6 +605,7 @@ impl Root {
                 }
             }
         }
+        self.verify_git(rules)?;
         Ok(skipped)
     }
 
