@@ -416,6 +416,82 @@ fn rule_tester_matches_the_sync_filter() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nested_gitignore_prunes_before_preview_and_follows_live_edits() -> Result<()> {
+    let a = Computer::new("Workstation").await?;
+    let root = a.folder("Projects")?;
+    let project = root.join("site");
+    fs::create_dir_all(project.join("node_modules/pkg"))?;
+    fs::create_dir_all(root.join("other/node_modules"))?;
+    fs::write(root.join(".ignore"), b"private/\n")?;
+    fs::write(root.join(".gitignore"), b"*.log\n")?;
+    let rules = project.join(".gitignore");
+    fs::write(&rules, b"/node_modules/\n!keep.log\n!private/\n")?;
+    fs::write(project.join("node_modules/pkg/.gitignore"), [0xff])?;
+    fs::write(project.join("node_modules/pkg/dependency"), b"ignored")?;
+    fs::write(root.join("other/node_modules/visible"), b"visible")?;
+    fs::write(project.join("keep.log"), b"keep")?;
+    fs::create_dir(project.join("private"))?;
+    fs::write(project.join("private/hidden"), b"hidden")?;
+    fs::write(root.join("ignored.log"), b"ignored")?;
+    let preview = a.node.preview(&root)?;
+    assert_eq!((preview.files, preview.skipped), (5, 3));
+    assert!(
+        preview
+            .skipped_sample
+            .iter()
+            .any(|s| s.path == "site/node_modules/")
+    );
+    a.node.create("Projects", &root, &[])?;
+    wait_state(&a.node, |s| {
+        s.workspaces[0].state == "local" && s.workspaces[0].files == 5
+    })
+    .await?;
+    fs::write(&rules, b"node_modules/\n")?;
+    wait_state(&a.node, |s| {
+        s.workspaces[0].files == 4 && s.workspaces[0].skipped == 4
+    })
+    .await?;
+    assert!(is(project.join("keep.log"), b"keep"));
+    assert!(is(root.join(".ignore"), b"private/\n"));
+    fs::write(&rules, b"node_modules/\n!keep.log\n")?;
+    wait_state(&a.node, |s| s.workspaces[0].files == 5).await?;
+    a.node.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn gitignore_blocks_transfers_both_ways_and_keeps_prior_copies() -> Result<()> {
+    let a = Computer::new("A").await?;
+    let b = Computer::new("B").await?;
+    a.link(&b).await?;
+    let from = a.folder("Projects")?;
+    let to = b.folder("Mirror")?;
+    fs::create_dir(from.join("app"))?;
+    fs::write(from.join("app/old.log"), b"original")?;
+    let id = a.node.create("Projects", &from, &[b.node.id().into()])?;
+    b.join(&id, &to).await?;
+    a.synced(&id).await?;
+    fs::write(from.join("app/.gitignore"), b"*.log\nnode_modules/\n")?;
+    until(|| to.join("app/.gitignore").exists()).await?;
+    wait_state(&a.node, |s| s.workspaces[0].skipped == 1).await?;
+    wait_state(&b.node, |s| s.workspaces[0].skipped == 1).await?;
+    fs::write(from.join("app/old.log"), b"local only")?;
+    fs::create_dir(to.join("app/node_modules"))?;
+    fs::write(to.join("app/node_modules/pkg"), b"private")?;
+    fs::write(to.join("app/main.rs"), b"back")?;
+    fs::write(from.join("app/readme"), b"forward")?;
+    until(|| is(from.join("app/main.rs"), b"back") && is(to.join("app/readme"), b"forward"))
+        .await?;
+    a.synced(&id).await?;
+    assert!(is(to.join("app/old.log"), b"original"));
+    assert!(!from.join("app/node_modules").exists());
+    assert!(!from.join(".ignore").exists());
+    a.node.shutdown().await;
+    b.node.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stopping_preview_preserves_the_folder_and_allows_retry() -> Result<()> {
     let a = Computer::new("Desk").await?;
     let root = a.folder("Review")?;
