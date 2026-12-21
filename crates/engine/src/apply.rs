@@ -294,6 +294,9 @@ impl Local {
             }
         };
         self.db.put(&self.id, &remote, modified, false)?;
+        if disk::is_gitignore(&path) {
+            self.request_scan();
+        }
         Ok(true)
     }
 }

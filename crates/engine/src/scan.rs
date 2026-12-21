@@ -232,9 +232,11 @@ impl Local {
         let full = paths.is_none()
             || !self.ready()
             || root.read_rules()? != existing.text
-            || paths
-                .as_ref()
-                .is_some_and(|p| p.len() >= DELETE_LIMIT || p.contains(".ignore"));
+            || paths.as_ref().is_some_and(|p| {
+                p.len() >= DELETE_LIMIT
+                    || p.contains(".ignore")
+                    || p.iter().any(|name| disk::is_gitignore(name))
+            });
         let mut changes = Changes::default();
         let mut rescan = full;
         if !full && let Some(paths) = paths {
@@ -319,6 +321,7 @@ impl Local {
         if paths.is_empty() {
             return true;
         }
+        let filters = self.state.lock().matcher.clone();
         for path in paths {
             let rel = path
                 .strip_prefix(&self.root)
@@ -337,6 +340,13 @@ impl Local {
                 if name == ".elsewhere/workspace" || name == ".elsewhere" {
                     return true;
                 }
+                continue;
+            }
+            // Drop bursts of events from ignored subtrees before they reach
+            // the overflow threshold. Rules files themselves must trigger a recheck.
+            if !disk::is_gitignore(&name)
+                && filters.as_ref().is_some_and(|f| f.excluded(&name, false))
+            {
                 continue;
             }
             set.insert(name);

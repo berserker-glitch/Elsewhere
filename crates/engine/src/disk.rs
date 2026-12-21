@@ -16,6 +16,14 @@ use std::{
 use uuid::Uuid;
 
 pub(crate) const PRIVATE: &str = ".elsewhere";
+pub(crate) fn is_gitignore(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    if cfg!(any(windows, target_os = "macos")) {
+        name.eq_ignore_ascii_case(".gitignore")
+    } else {
+        name == ".gitignore"
+    }
+}
 const MARKER: &str = ".elsewhere/workspace";
 pub(crate) const RECOVERY: &str = ".elsewhere/recovery";
 const PARTS: &str = ".elsewhere/partial";
