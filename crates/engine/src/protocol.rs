@@ -34,6 +34,10 @@ pub(crate) struct Change {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum Request {
+    ServerFolder {
+        space: String,
+        create: Option<String>,
+    },
     Pair {
         device: Device,
         token: String,
@@ -56,6 +60,8 @@ pub(crate) enum Request {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum Response {
+    ServerFolder(crate::ServerFolder),
+    ServerError(String),
     Paired(Device),
     Hello(Hello),
     Changes(Vec<Change>),

@@ -158,6 +158,15 @@ pub async fn link(node: State<'_, Node>, code: String) -> Reply<()> {
     node.link(&code).await.map_err(|e| format!("{e:#}"))
 }
 #[tauri::command]
+pub async fn server_folder(
+    node: State<'_, Node>,
+    peer: String,
+    id: String,
+    create: Option<String>,
+) -> Reply<elsewhere_engine::ServerFolder> {
+    node.server_folder(&peer, &id, create).await.map_err(|e| format!("{e:#}"))
+}
+#[tauri::command]
 pub async fn pick_folder() -> Reply<Option<String>> {
     let picked = rfd::AsyncFileDialog::new()
         .set_title("Choose a local workspace folder")

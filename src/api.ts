@@ -26,6 +26,11 @@ export interface LinkRequest extends Person {
 export interface Member extends Person {
   state: string
 }
+export interface ServerFolder {
+  folder: string | null
+  available: number | null
+  version: string
+}
 export interface Invitation {
   code: string
   expiresAt: number
@@ -122,6 +127,8 @@ export const api = {
   action: (action: Action) => invoke<void>('action', { action }),
   invitation: () => invoke<Invitation>('invitation'),
   link: (code: string) => invoke<void>('link', { code }),
+  serverFolder: (peer: string, id: string, create: string | null = null) =>
+    invoke<ServerFolder>('server_folder', { peer, id, create }),
   choose: () => invoke<string | null>('pick_folder'),
   preview: (path: string) => invoke<Preview>('preview_folder', { path }),
   testRules: (text: string, path: string) => invoke<RuleMatch>('test_rules', { text, path }),
@@ -138,7 +145,8 @@ export function size(bytes: number) {
     ['B', 'KB', 'MB', 'GB', 'TB'][i]
   )
 }
-export const platform = (os: string) => ({ windows: 'Windows', macos: 'macOS', linux: 'Linux' })[os] ?? os
+export const platform = (os: string) =>
+  ({ windows: 'Windows', macos: 'macOS', linux: 'Linux', server: 'Server' })[os] ?? os
 export const quantity = (n: number, noun: string) => n.toLocaleString() + ' ' + noun + (n === 1 ? '' : 's')
 export function time(at: number) {
   if (!at) return 'No connection yet'

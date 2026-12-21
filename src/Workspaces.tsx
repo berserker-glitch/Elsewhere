@@ -384,10 +384,7 @@ function WorkspaceDetails({ ws }: { ws: Workspace }) {
       <div className="section-label">
         Computers <span>{ws.members.length + 1}</span>
         {owner && (
-          <button
-            className="text"
-            onClick={() => open(paired ? { type: 'members', id } : { type: 'link' })}
-          >
+          <button className="text" onClick={() => open(paired ? { type: 'members', id } : { type: 'link' })}>
             <UserRoundPlus />
             {paired ? 'Manage computers' : 'Link a computer'}
           </button>
@@ -409,6 +406,12 @@ function WorkspaceDetails({ ws }: { ws: Workspace }) {
             </span>
             <strong title={m.name}>{m.name}</strong>
             <span className="os-name">{platform(m.os)}</span>
+            {owner && m.os === 'server' && !ws.revoked && (
+              <button className="text" onClick={() => open({ type: 'server', id, peer: m.id })}>
+                <FolderOpen />
+                {m.state === 'invited' ? 'Set up folder' : 'Server folder'}
+              </button>
+            )}
             <Status value={m.state} />
           </div>
         ))}

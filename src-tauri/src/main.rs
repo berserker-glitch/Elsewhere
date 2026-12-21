@@ -55,6 +55,7 @@ fn main() {
             commands::snapshot,
             commands::action,
             commands::link,
+            commands::server_folder,
             commands::invitation,
             commands::pick_folder,
             commands::preview_folder,

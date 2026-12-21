@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
-import { CheckCircle, CircleAlert, Cpu, Laptop, LoaderCircle, Monitor, Pause, X } from './icons'
+import { CheckCircle, CircleAlert, Cpu, Laptop, LoaderCircle, Monitor, Pause, Server, X } from './icons'
 import { type Action, type Snapshot } from './api'
 
 export type Page = 'workspaces' | 'computers' | 'activity' | 'settings'
 export type Panel =
+  | { type: 'server'; id: string; peer: string }
   | { type: 'link' | 'create' | 'paste' | 'commands' | 'shortcuts' }
   | {
       type: 'join' | 'members' | 'rules' | 'skipped' | 'deleteReview' | 'ruleReview' | 'destination'
@@ -27,7 +28,7 @@ export function useApp() {
 }
 
 export function Computer({ os, size = 21 }: { os: string; size?: number }) {
-  const Icon = os === 'macos' ? Laptop : os === 'linux' ? Cpu : Monitor
+  const Icon = os === 'server' ? Server : os === 'macos' ? Laptop : os === 'linux' ? Cpu : Monitor
   return <Icon size={size} aria-hidden />
 }
 export function Spinner() {
@@ -135,13 +136,7 @@ export function Dialog({
     </dialog>
   )
 }
-export function Hint({
-  children,
-  kind = 'info',
-}: {
-  children: ReactNode
-  kind?: 'info' | 'warn' | 'error'
-}) {
+export function Hint({ children, kind = 'info' }: { children: ReactNode; kind?: 'info' | 'warn' | 'error' }) {
   return (
     <div className={'hint ' + kind} role={kind === 'error' ? 'alert' : undefined}>
       <CircleAlert size={17} />

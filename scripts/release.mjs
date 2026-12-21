@@ -29,7 +29,7 @@ function checkVersions() {
   assert.equal(lock.version, version)
   assert.equal(lock.packages[''].version, version)
   assert.equal(read('Cargo.toml').match(/^version = "([^"]+)"/m)?.[1], version)
-  for (const name of ['elsewhere', 'elsewhere-engine']) {
+  for (const name of ['elsewhere', 'elsewhere-engine', 'elsewhere-server']) {
     assert.ok(read('Cargo.lock').replaceAll('\r\n', '\n').includes('name = "' + name + '"\nversion = "' + version + '"'))
   }
   assert.equal(config.plugins.updater.requireSignedVersion, true)
@@ -41,7 +41,7 @@ function prepare(next) {
   for (const path of ['src-tauri/tauri.conf.json', 'package.json', 'package-lock.json', 'Cargo.toml', 'Cargo.lock']) {
     const data = read(path)
     const updated = path === 'Cargo.lock'
-      ? data.replace(/(name = "elsewhere(?:-engine)?"\r?\nversion = ")[^"]+"/g, '$1' + next + '"')
+      ? data.replace(/(name = "elsewhere(?:-engine|-server)?"\r?\nversion = ")[^"]+"/g, '$1' + next + '"')
       : path === 'Cargo.toml'
         ? data.replace('version = "' + version + '"', 'version = "' + next + '"')
         : data.replace('"version": "' + version + '"', '"version": "' + next + '"')
@@ -59,6 +59,7 @@ function sign() {
     'universal.app.tar.gz': ['darwin-aarch64', 'darwin-x86_64'],
     'amd64.AppImage': ['linux-x86_64'],
     'universal.dmg': [],
+    'server_linux_amd64': [],
   }
   const expected = Object.keys(targets).map((name) => prefix + name)
   assert.deepEqual(readdirSync(dir).sort(), expected.sort())

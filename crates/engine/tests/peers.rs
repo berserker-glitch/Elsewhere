@@ -86,6 +86,78 @@ async fn wait_state(node: &Node, f: impl Fn(&Snapshot) -> bool) -> Result<Snapsh
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn server_only_creates_fresh_folders_and_syncs_both_ways() -> Result<()> {
+    let base = tempfile::tempdir()?;
+    let root = base.path().join("sync");
+    fs::create_dir(&root)?;
+    let address = std::net::UdpSocket::bind("127.0.0.1:0")?.local_addr()?;
+    let node = Node::server(
+        &base.path().join("data"),
+        elsewhere_engine::ServerConfig {
+            public_addr: address,
+            root: root.clone(),
+            name: "VPS".into(),
+        },
+    )
+    .await?;
+    let server = Computer { base, node };
+    let desktop = Computer::new("Laptop").await?;
+    server.link(&desktop).await?;
+    let folder = desktop.folder("Project")?;
+    let peer = server.node.id();
+    let id = desktop
+        .node
+        .create("Project", &folder, &[peer.to_string()])?;
+    wait_state(&server.node, |s| s.invitations.iter().any(|o| o.id == id)).await?;
+    let info = desktop.node.server_folder(peer, &id, None).await?;
+    assert!(info.folder.is_none());
+    fs::create_dir(root.join("private"))?;
+    fs::write(root.join("private/secret"), "private")?;
+    for name in [
+        "../escape",
+        "sub/folder",
+        ".hidden",
+        "private",
+        "C:\\secret",
+    ] {
+        assert!(
+            desktop
+                .node
+                .server_folder(peer, &id, Some(name.into()))
+                .await
+                .is_err()
+        );
+    }
+    let info = desktop
+        .node
+        .server_folder(peer, &id, Some("shared".into()))
+        .await?;
+    assert_eq!(info.folder.as_deref(), Some("shared"));
+    let again = desktop
+        .node
+        .server_folder(peer, &id, Some("duplicate".into()))
+        .await?;
+    assert_eq!(again.folder, info.folder);
+    assert!(!root.join("duplicate").exists());
+    fs::write(folder.join("desktop.txt"), "from desktop")?;
+    fs::write(root.join("shared/server.txt"), "from server")?;
+    until(|| folder.join("server.txt").exists() && root.join("shared/desktop.txt").exists())
+        .await?;
+    assert_eq!(
+        fs::read_to_string(folder.join("server.txt"))?,
+        "from server"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("shared/desktop.txt"))?,
+        "from desktop"
+    );
+    assert!(!folder.join("secret").exists());
+    desktop.node.shutdown().await;
+    server.node.shutdown().await;
+    Ok(())
+}
+
 async fn until(f: impl Fn() -> bool) -> Result<()> {
     timeout(Duration::from_secs(12), async {
         while !f() {

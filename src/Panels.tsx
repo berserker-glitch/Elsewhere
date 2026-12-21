@@ -24,6 +24,7 @@ import {
   type Offer,
   type Preview,
   type RuleMatch,
+  type ServerFolder,
   type SkipSummary,
   type Workspace,
 } from './api'
@@ -482,11 +483,7 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
           {error && <Hint kind="error">{error}</Hint>}
           <div className="dialog-actions">
             <button onClick={() => open(null)}>Cancel</button>
-            <button
-              className="primary"
-              onClick={inspect}
-              disabled={!name.trim() || !path.trim() || pending}
-            >
+            <button className="primary" onClick={inspect} disabled={!name.trim() || !path.trim() || pending}>
               {pending ? <Spinner /> : 'Review folder'}
               {!pending && <ChevronRight />}
             </button>
@@ -536,6 +533,11 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
           ) : (
             !selected.length && <p>This folder stays on this computer until you invite another one.</p>
           )}
+          {!invite && sharingWith.some((d) => d.os === 'server') && (
+            <Hint>
+              After creating this workspace, open its details and choose Set up folder beside your server.
+            </Hint>
+          )}
           {!!sharingWith.length && (
             <Hint kind="warn">
               Elsewhere keeps both versions of conflicting files. Deletions sync too, so keep a separate
@@ -550,6 +552,104 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
           </div>
         </>
       )}
+    </Dialog>
+  )
+}
+
+function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
+  const { open, refresh, toast } = useApp()
+  const [info, setInfo] = useState<ServerFolder>()
+  const [name, setName] = useState(ws.name)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [attempt, retry] = useState(0)
+  const server = ws.members.find((m) => m.id === peer)
+  useEffect(() => {
+    let active = true
+    setError('')
+    void api
+      .serverFolder(peer, ws.id)
+      .then((value) => {
+        if (active) setInfo(value)
+      })
+      .catch((e) => {
+        if (active) setError(String(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [ws.id, peer, attempt])
+  const create = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      const result = await api.serverFolder(peer, ws.id, name.trim())
+      setInfo(result)
+      await refresh()
+      toast('Server folder linked')
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <Dialog title="Server folder">
+      <section className="review">
+        <strong>
+          <Computer os="server" />
+          {server?.name}
+        </strong>
+        {info && (
+          <div>
+            Elsewhere {info.version}
+            {info.available !== null && ' · ' + size(info.available) + ' free'}
+          </div>
+        )}
+        {info?.folder && <code>{info.folder}</code>}
+      </section>
+      {!info && !error && (
+        <p>
+          <Spinner /> Checking the server…
+        </p>
+      )}
+      {info &&
+        (info.folder ? (
+          <p>
+            This folder is linked to <strong>{ws.name}</strong>. Changes sync in both directions.
+          </p>
+        ) : (
+          <>
+            <Field label="New folder on the server">
+              <input
+                value={name}
+                maxLength={255}
+                disabled={saving}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+            <p>
+              Use a single folder name. Files and deletions will sync both ways. To merge an existing folder,
+              use the server terminal.
+            </p>
+          </>
+        ))}
+      {error && <Hint kind="error">{error}</Hint>}
+      <div className="dialog-actions">
+        <button disabled={saving} onClick={() => open(null)}>
+          {info?.folder ? 'Done' : 'Cancel'}
+        </button>
+        {!info && error && (
+          <button className="primary" onClick={() => retry(attempt + 1)}>
+            Try again
+          </button>
+        )}
+        {info && !info.folder && (
+          <button className="primary" aria-busy={saving} disabled={saving || !name.trim()} onClick={create}>
+            {saving ? <Spinner /> : <FolderClosed />}Create and sync
+          </button>
+        )}
+      </div>
     </Dialog>
   )
 }
@@ -587,8 +687,8 @@ function WorkspaceAction({ ws, type }: { ws: Workspace; type: Panel['type'] }) {
     return (
       <Dialog title="Skipped items">
         <p>
-          These entries stayed local during the last full scan of <b>{ws.name}</b>. A skipped folder counts
-          as one item.
+          These entries stayed local during the last full scan of <b>{ws.name}</b>. A skipped folder counts as
+          one item.
         </p>
         <SkippedList summary={ws} />
         <div className="dialog-actions">
@@ -719,11 +819,7 @@ function WorkspaceAction({ ws, type }: { ws: Workspace; type: Panel['type'] }) {
           <Hint>Desktop notifications are off. The confirmation will appear in Activity.</Hint>
         )}
         <div className="dialog-actions">
-          {ws.notifyPeer ? (
-            <Submit action={{ type: 'watch', id, peer: null }}>Remove alert</Submit>
-          ) : (
-            cancel
-          )}
+          {ws.notifyPeer ? <Submit action={{ type: 'watch', id, peer: null }}>Remove alert</Submit> : cancel}
           <Submit action={{ type: 'watch', id, peer }} disabled={!peer}>
             <Bell />
             Notify me
@@ -781,5 +877,6 @@ export function Panels({
     return invite ? <WorkspaceDialog invite={invite} /> : null
   }
   const ws = data.workspaces.find((w) => w.id === panel.id)
+  if (panel.type === 'server') return ws ? <ServerDialog key={panel.peer} ws={ws} peer={panel.peer} /> : null
   return ws ? <WorkspaceAction ws={ws} type={panel.type} /> : null
 }

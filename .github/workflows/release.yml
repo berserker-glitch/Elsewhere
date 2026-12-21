@@ -54,7 +54,8 @@ jobs:
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: npm ci
       - name: Test sync and desktop logic
-        run: cargo test --workspace --locked
+        # Each sync test already runs several independent peers and filesystem watchers.
+        run: cargo test --workspace --locked -- --test-threads=2
       - name: Build current-user NSIS installer
         if: runner.os == 'Windows'
         shell: bash
@@ -85,6 +86,14 @@ jobs:
           npm run package -- --ci --bundles appimage
           mkdir release
           cp target/release/bundle/appimage/*.AppImage "release/Elsewhere_${GITHUB_REF_NAME#v}_amd64.AppImage"
+      - name: Build and smoke-test headless server
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --locked -p elsewhere-server
+          binary=target/release/elsewhere-server
+          test "$("$binary" version)" = "${GITHUB_REF_NAME#v}"
+          bash scripts/test-server.sh "$binary"
+          cp "$binary" "release/Elsewhere_${GITHUB_REF_NAME#v}_server_linux_amd64"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bundle-${{ matrix.os }}

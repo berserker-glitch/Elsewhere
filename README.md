@@ -1,5 +1,7 @@
 # Elsewhere
 
+[Set up Elsewhere Server on Ubuntu or Dokploy](deploy/README.md) to sync with an always-online computer without a graphical desktop.
+
 <img src="elsewhere-logo.svg" alt="Elsewhere" width="72">
 
 Elsewhere is a Rust desktop preview for keeping folders in sync across your computers. A workspace links **one local folder per participating computer**. Create another workspace to sync a different set of folders, even on the same computers.

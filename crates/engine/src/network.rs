@@ -28,6 +28,17 @@ impl Node {
     pub(crate) fn address(&self, device: &Device) -> Result<EndpointAddr> {
         device.validate()?;
         let mut addr = EndpointAddr::new(device.id.parse()?);
+        // Reply to authenticated NAT mappings, not peer-supplied LAN addresses.
+        if self.0.server.is_some() {
+            let address = self
+                .0
+                .observed
+                .lock()
+                .get(&device.id)
+                .copied()
+                .context("Waiting for this computer to connect.")?;
+            return Ok(addr.with_ip_addr(address));
+        }
         for ip in &device.addrs {
             if !self.0.loopback || ip.ip().is_loopback() {
                 addr = addr.with_ip_addr(*ip);
@@ -109,17 +120,31 @@ impl Node {
             };
             let node = self.clone();
             let remote = peer.clone();
+            let source =
+                conn.paths()
+                    .iter()
+                    .find(|p| p.is_selected())
+                    .and_then(|p| match p.remote_addr() {
+                        iroh::TransportAddr::Ip(addr) => Some(*addr),
+                        _ => None,
+                    });
             self.0.tasks.spawn(async move {
                 let _permit = permit;
                 tokio::select! {
                     _=node.0.stop.cancelled()=>{},
-                    _=node.serve(&remote,tx,rx)=>{}
+                    _=node.serve(&remote,tx,rx,source)=>{}
                 }
             });
         }
     }
 
-    async fn serve(&self, peer: &str, mut tx: SendStream, mut rx: RecvStream) -> Result<()> {
+    async fn serve(
+        &self,
+        peer: &str,
+        mut tx: SendStream,
+        mut rx: RecvStream,
+        source: Option<std::net::SocketAddr>,
+    ) -> Result<()> {
         let known = self.0.catalog.read().contacts(self.id()).contains_key(peer);
         let limit = if known {
             protocol::MAX_FRAME
@@ -134,8 +159,26 @@ impl Node {
                 .await
                 .unwrap_or(Response::Denied),
             _ if !known => Response::Denied,
+            Request::ServerFolder { space, create } => {
+                let host = self.clone();
+                let peer = peer.to_owned();
+                match tokio::task::spawn_blocking(move || host.manage_folder(&peer, &space, create))
+                    .await?
+                {
+                    Ok(folder) => Response::ServerFolder(folder),
+                    Err(err) => Response::ServerError(err.to_string()),
+                }
+            }
             Request::Hello(hello) => {
                 self.accept_hello(peer, hello)?;
+                if self.0.server.is_some()
+                    && let Some(source) = source
+                {
+                    let old = self.0.observed.lock().insert(peer.to_owned(), source);
+                    if old != Some(source) {
+                        self.0.signals.changed();
+                    }
+                }
                 Response::Hello(self.hello(peer)?)
             }
             Request::Changes {

@@ -1,4 +1,5 @@
 export {
+  HardDrivesIcon as Server,
   ArrowDownIcon as ArrowDown,
   ArrowUpIcon as ArrowUp,
   ArrowRightIcon as ArrowRight,

@@ -29,6 +29,8 @@ pub(crate) struct Inner {
     pub home: PathBuf,
     pub relays: bool,
     pub loopback: bool,
+    pub server: Option<crate::ServerConfig>,
+    pub observed: Mutex<BTreeMap<String, SocketAddr>>,
     pub db: Arc<Db>,
     pub catalog: RwLock<Catalog>,
     pub spaces: RwLock<BTreeMap<String, Arc<Local>>>,
@@ -90,15 +92,19 @@ async fn bind(key: &SecretKey, loopback: bool, relays: bool, port: u16) -> Resul
 
 impl Node {
     pub async fn open(profile: impl AsRef<Path>) -> Result<Self> {
-        Self::start(profile.as_ref(), false).await
+        Self::start(profile.as_ref(), false, None).await
     }
 
     /// For local integration tests. No relay, discovery, or LAN interfaces.
     pub async fn isolated(profile: impl AsRef<Path>) -> Result<Self> {
-        Self::start(profile.as_ref(), true).await
+        Self::start(profile.as_ref(), true, None).await
     }
 
-    async fn start(path: &Path, loopback: bool) -> Result<Self> {
+    pub(crate) async fn start(
+        path: &Path,
+        loopback: bool,
+        server: Option<crate::ServerConfig>,
+    ) -> Result<Self> {
         fs::create_dir_all(path)?;
         #[cfg(unix)]
         {
@@ -117,10 +123,19 @@ impl Node {
         let key = device_key(&home)?;
         let db = Arc::new(Db::open(&home)?);
         let mut catalog = db.catalog()?;
-        let relays = !loopback && catalog.settings.relays;
-        let endpoint = match bind(&key, loopback, relays, catalog.port).await {
+        let relays = !loopback && server.is_none() && catalog.settings.relays;
+        let port = server
+            .as_ref()
+            .map_or(catalog.port, |s| s.public_addr.port());
+        if let Some(config) = &server {
+            catalog.settings.name = clean_name(&config.name)?;
+            catalog.settings.relays = false;
+        }
+        let endpoint = match bind(&key, loopback, relays, port).await {
             Ok(ep) => ep,
-            Err(_) if catalog.port != 0 => bind(&key, loopback, relays, 0).await?,
+            Err(_) if catalog.port != 0 && server.is_none() => {
+                bind(&key, loopback, relays, 0).await?
+            }
             Err(e) => return Err(e),
         };
         catalog.port = endpoint
@@ -129,6 +144,10 @@ impl Node {
             .find(|a| a.is_ipv4())
             .context("No IPv4 socket available.")?
             .port();
+        ensure!(
+            server.is_none() || catalog.port == port,
+            "Server UDP port is unavailable."
+        );
         db.save(&catalog)?;
         let workspaces = catalog.workspaces.clone();
         let node = Self(Arc::new(Inner {
@@ -136,6 +155,8 @@ impl Node {
             endpoint,
             home,
             loopback,
+            server,
+            observed: Default::default(),
             relays,
             db,
             catalog: RwLock::new(catalog),
@@ -200,6 +221,14 @@ impl Node {
     }
 
     pub(crate) fn profile(&self) -> Device {
+        if let Some(server) = &self.0.server {
+            return Device {
+                id: self.id().into(),
+                name: self.settings().name,
+                os: "server".into(),
+                addrs: vec![server.public_addr],
+            };
+        }
         let mut addrs: Vec<_> = self
             .0
             .endpoint
@@ -319,6 +348,10 @@ impl Node {
     }
 
     pub fn join(&self, id: &str, path: impl AsRef<Path>) -> Result<String> {
+        self.join_from(id, path.as_ref(), None)
+    }
+
+    pub(crate) fn join_from(&self, id: &str, path: &Path, owner: Option<&str>) -> Result<String> {
         let offer = self
             .0
             .catalog
@@ -327,7 +360,11 @@ impl Node {
             .get(id)
             .cloned()
             .context("This invitation is no longer available.")?;
-        self.add(offer, path.as_ref(), true)
+        ensure!(
+            owner.is_none_or(|id| id == offer.owner),
+            "The invitation changed."
+        );
+        self.add(offer, path, true)
     }
 
     fn add(&self, offer: Offer, path: &Path, join: bool) -> Result<String> {
@@ -522,6 +559,7 @@ impl Node {
             }
         }
         self.0.seen.lock().remove(peer);
+        self.0.observed.lock().remove(peer);
         self.log(
             None,
             "device",
