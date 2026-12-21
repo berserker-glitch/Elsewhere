@@ -46,7 +46,12 @@ target/
 !keep.log
 ```
 
-New exclusions leave existing copies in place. If an incoming change could expose previously excluded files, review it locally. Click the skipped count in workspace details for examples from the last full scan.
+Starting with 0.4.0, Elsewhere also reads `.gitignore` in the workspace root and its subfolders automatically. For example, `web/.gitignore` containing `node_modules/` skips dependency folders under `web` without affecting sibling projects. The preview and index skip the entire matching directory. No Git installation or generated `.ignore` file is needed.
+
+- Git patterns are relative to the file that defines them. A more specific Git rule can override a parent pattern, but an excluded parent directory stays excluded. The workspace `.ignore` can always exclude additional paths.
+- Elsewhere uses the patterns for all files, including Git-tracked files. It does not read global Git settings or rules above the workspace. Use regular UTF-8 rule files up to 64 KB each.
+- Click the skipped count for examples or use **Ignore rules → Test a path** to see which file supplied a rule. Existing copies stay in place when you add exclusions.
+- A `.gitignore` normally syncs like any other file. Editing or removing one can make previously ignored files eligible to sync automatically. Put sensitive exclusions in the shared root `.ignore`, whose incoming changes are reviewed if they can widen access. Update every device before relying on Git exclusions.
 
 - The private `.elsewhere` directory holds the folder identity, partial downloads and recovery copies. Leave it in place. Open **Details → Sync options and recovery → Recovery** for saved copies. Check disk usage regularly because recovery has no automatic retention limit yet.
 - Elsewhere preserves concurrent versions and holds batches of 50 or more missing paths for review. If a volume disappears or its identity changes, reconnect the correct folder before rescanning.

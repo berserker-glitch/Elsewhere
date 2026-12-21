@@ -7,12 +7,14 @@ Run a headless peer on an x86-64 Ubuntu VPS. The only published port is UDP 4312
 Create a Docker Compose service with the raw contents of [compose.yaml](compose.yaml). Set three environment variables in Dokploy before deploying.
 
 - `SERVER_IPV4` is the VPS public IPv4 address.
-- `VERSION` is the release number without the v, for example `0.3.1`.
-- `SERVER_SHA256` is the 64-character hash for `Elsewhere_0.3.1_server_linux_amd64` in the corresponding GitHub release's `SHA256SUMS`. Match the filename to your selected version.
+- `VERSION` is the release number without the v, for example `0.4.0`.
+- `SERVER_SHA256` is the 64-character hash for `Elsewhere_0.4.0_server_linux_amd64` in the corresponding GitHub release's `SHA256SUMS`. Match the filename to your selected version.
 
 The image build checks the downloaded binary against that hash. The server runs as UID 10001 with a read-only system image, a 768 MiB memory limit and a two-CPU limit. The profile volume holds the device identity and sync index. The workspaces volume holds the synced folders and recovery data. Keep both volumes on upgrades. Back them up together while the service is stopped. Monitor disk usage, including hidden recovery copies.
 
 For upgrades, update both version and checksum, then rebuild and deploy without replacing either volume. Desktop automatic updates do not modify the VPS.
+
+Both the server and desktop follow nested `.gitignore` files starting in 0.4.0. The next scan applies the exclusions and leaves existing copies on disk. A paused workspace stays paused until you resume it.
 
 To deploy directly from source before a release is available, replace the entire `build` section in the Compose file with the following, substituting a reviewed full Git commit ID. This mode only needs `SERVER_IPV4`. Change the commit ID to upgrade.
 
