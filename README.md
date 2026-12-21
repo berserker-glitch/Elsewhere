@@ -4,6 +4,14 @@
 
 Elsewhere is a Rust desktop preview for keeping folders in sync across your computers. A workspace links **one local folder per participating computer**. Create another workspace to sync a different set of folders, even on the same computers.
 
+## Install and update
+
+Download the latest [stable release](https://github.com/berserker-glitch/Elsewhere/releases/latest). Run the current-user setup program on Windows, copy the Mac app from the DMG into a writable Applications folder, or make the Linux AppImage executable and keep it in a writable location. The preview has no Apple notarization or Windows publisher certificate. An operating system prompt may appear during installation.
+
+Versions before 0.2.0 require a one-time manual upgrade. Quit the old app first. Devices, workspaces and preferences are kept in your local profile.
+
+**Settings → Desktop → Automatic updates** is enabled by default. Elsewhere contacts GitHub for stable releases 30 seconds after launch and every four hours, independently of peer discovery. It retries failed checks after 15 minutes. Updates are verified against the bundled public key and signed version. Leave Elsewhere minimized or in the tray with dialogs closed and settings saved. It waits for idle sync before installing and restarting in the background. Debug builds and test profiles skip update checks.
+
 ## Try the Windows preview
 
 Open `target/release/elsewhere.exe` to run the built app directly, or use the x64 setup program in `target/release/bundle/nsis/`. The app uses Microsoft WebView2.
@@ -80,3 +88,21 @@ Find the disk image in `target/universal-apple-darwin/release/bundle/dmg/`. Drag
 The integration tests use isolated encrypted peers, temporary profiles and local folders on one machine. They cover pairing and cancellation, separate memberships, offline conflicts, ignore rules, deletion review, missing folder identity, transfer interruption and prioritization of small changes. Real network speed, power consumption, macOS and Linux desktop behavior still need hardware testing.
 
 The original [product brief](Elsewhere.md) describes the longer-term design and performance targets. The [interactive prototype](work/elsewhere-sync.html) simulates two workspaces with different members.
+
+## Publish a stable release
+
+Start from a clean, up-to-date `main` branch. Replace 0.2.1 with the next stable version.
+
+```sh
+node scripts/release.mjs prepare 0.2.1
+git diff
+git add Cargo.toml Cargo.lock package.json package-lock.json src-tauri/tauri.conf.json
+git commit -m "Prepare Elsewhere 0.2.1"
+git push origin main
+git tag -a v0.2.1 -m "Elsewhere 0.2.1"
+git push origin v0.2.1
+```
+
+Only a matching stable version tag on a commit in main triggers publication. GitHub Actions tests and builds on Windows, macOS and Linux. A separate job signs the installers and updater packages, verifies them with Minisign and prepares the release manifest. The release stays private as a draft until all files have uploaded. Re-run a failed job from Actions after a transient failure. Publish fixes with a higher version.
+
+Keep the original Tauri signing key backed up securely. The `release-signing` GitHub environment needs the `TAURI_SIGNING_PRIVATE_KEY` secret and should allow only release tags. Never commit private keys. Replacing a lost key requires users to install a new trusted build manually.
