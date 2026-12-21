@@ -178,16 +178,17 @@ impl Local {
     }
     pub fn check_included(&self, path: &str, directory: bool) -> Result<()> {
         disk::validate_path(path)?;
-        let state = self.state.lock();
-        ensure!(
-            path != ".ignore"
-                && state
-                    .matcher
-                    .as_ref()
-                    .is_some_and(|rules| !rules.excluded(path, directory)),
-            "This path is excluded."
-        );
+        ensure!(!self.excluded(path, directory)?, "This path is excluded.");
         Ok(())
+    }
+
+    pub fn excluded(&self, path: &str, directory: bool) -> Result<bool> {
+        let state = self.state.lock();
+        let rules = state
+            .matcher
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Workspace rules are not ready."))?;
+        Ok(path == ".ignore" || rules.excluded(path, directory))
     }
     pub fn fail(&self, error: String) {
         let mut state = self.state.lock();

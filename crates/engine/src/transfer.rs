@@ -261,6 +261,12 @@ impl Node {
                     "Invalid index order."
                 );
                 end = change.seq;
+                // A peer may have a different local .gitignore. Skip its
+                // excluded entries without blocking unrelated files in this page.
+                change.entry.validate()?;
+                if local.excluded(&change.entry.path, change.entry.kind != Kind::File)? {
+                    continue;
+                }
                 if change.entry.size <= INLINE {
                     inline.push(change);
                 } else {
