@@ -1,0 +1,372 @@
+<div id="elsewhere-demo">
+  <style>
+    #elsewhere-demo {
+      --ink: var(--foreground, light-dark(#20252b, #edf1f8));
+      --soft: var(--muted-foreground, light-dark(#586474, #abb6c4));
+      --line: var(--border, light-dark(#dde1e8, #3a4049));
+      --surface: var(--card, light-dark(#fff, #1d222b));
+      --blue: light-dark(#096346, #80e2ba);
+      --green: light-dark(#087553, #65d9ae);
+      --gold: light-dark(#99510b, #ffbe80);
+      color: var(--ink);
+      font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+      font-variant-numeric: tabular-nums;
+      container-type: inline-size;
+    }
+    #elsewhere-demo * { box-sizing: border-box }
+    #elsewhere-demo [hidden] { display: none !important }
+    #elsewhere-demo svg {
+      display: block; width: 19px; height: 19px; flex: none;
+      fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+    }
+    #elsewhere-demo button {
+      font: inherit; font-size: 13px; font-weight: 520; line-height: 1.35; color: inherit;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 11px; border: 1px solid var(--line); border-radius: 9px; background: transparent;
+    }
+    #elsewhere-demo button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent) }
+    #elsewhere-demo button[aria-pressed="true"] {
+      color: var(--blue); border-color: color-mix(in srgb, var(--blue) 44%, transparent);
+      background: color-mix(in srgb, var(--blue) 9%, transparent); font-weight: 650;
+    }
+    #elsewhere-demo .switcher { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px }
+    #elsewhere-demo .switcher button { flex: 1 1 auto }
+    #elsewhere-demo .switcher svg, #elsewhere-demo .tools svg { width: 16px; height: 16px }
+    #elsewhere-demo .app {
+      padding: 16px; border-radius: var(--radius, 16px);
+      background: var(--surface); border: 1px solid var(--line);
+    }
+    #elsewhere-demo .head, #elsewhere-demo .subject, #elsewhere-demo .row, #elsewhere-demo .tools,
+    #elsewhere-demo .summary, #elsewhere-demo .action, #elsewhere-demo label {
+      display: flex; align-items: center; gap: 11px;
+    }
+    #elsewhere-demo .head { padding-bottom: 15px }
+    #elsewhere-demo .brand { margin-left: auto; display: flex; gap: 6px; align-items: center; color: var(--soft); font-size: 13px; font-weight: 580 }
+    #elsewhere-demo .brand img { display: block; width: 29px; height: auto }
+    #elsewhere-demo .folder { color: var(--blue); width: 38px; height: 38px; stroke-width: 1.35 }
+    #elsewhere-demo .workspaces { display: flex; flex-wrap: wrap; gap: 17px; margin-bottom: 5px }
+    #elsewhere-demo .workspaces button {
+      margin: 0; padding: 2px 0 5px; font-size: 17px; font-weight: 530; color: var(--soft);
+      letter-spacing: -.025em; line-height: 1.2; border: none; border-bottom: 2px solid transparent;
+      border-radius: 0; background: none;
+    }
+    #elsewhere-demo .workspaces button:hover { color: var(--ink) }
+    #elsewhere-demo .workspaces button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--blue); font-weight: 650 }
+    #elsewhere-demo .sub { color: var(--soft); font-size: 12px; line-height: 1.5 }
+    #elsewhere-demo .subject {
+      background: color-mix(in srgb, var(--ink) 4%, transparent);
+      padding: 13px 14px; border-radius: 10px; margin: 0 0 4px;
+    }
+    #elsewhere-demo .subject > svg { color: var(--soft); width: 21px; height: 21px }
+    #elsewhere-demo .subject b, #elsewhere-demo .machine { font-weight: 620 }
+    #elsewhere-demo .subject .sub { margin-top: 2px }
+    #elsewhere-demo .row { padding: 13px 2px; border-bottom: 1px solid var(--line); gap: 12px }
+    #elsewhere-demo .device {
+      width: 35px; height: 35px; display: grid; place-items: center; flex: none;
+      color: var(--ink); border-radius: 9px; background: color-mix(in srgb, var(--ink) 5.5%, transparent);
+    }
+    #elsewhere-demo .machine { line-height: 1.4; font-size: 14px }
+    #elsewhere-demo .os { font-weight: 400; font-size: 12px; color: var(--soft); margin-left: 5px }
+    #elsewhere-demo .path { display:block; font: 12px/1.5 var(--font-mono, ui-monospace, monospace); color: var(--soft) }
+    #elsewhere-demo .receipt { margin-left: auto; font-size: 13px; text-align: right; max-width: 50% }
+    #elsewhere-demo .line { display: flex; gap: 5px; justify-content: flex-end; align-items: center; font-weight: 550 }
+    #elsewhere-demo .line svg { width: 16px; height: 16px; stroke-width: 1.9 }
+    #elsewhere-demo .ok { color: var(--green) }
+    #elsewhere-demo .active { color: var(--blue) }
+    #elsewhere-demo .attention { color: var(--gold) }
+    #elsewhere-demo .quiet { color: var(--soft) }
+    #elsewhere-demo .summary { font-size: 13px; padding-top: 14px; align-items: flex-start; gap: 9px }
+    #elsewhere-demo .summary strong { font-size: 14px; font-weight: 620 }
+    #elsewhere-demo .summary svg { margin-top: 1px }
+    #elsewhere-demo .summary .sub { margin-top: 3px; font-size: 13px }
+    #elsewhere-demo .tools { margin-top: 11px; flex-wrap: wrap; gap: 8px; color: var(--soft); font-size: 12px }
+    #elsewhere-demo label { margin-left: auto; gap: 7px; min-height: 32px; color: var(--ink); font-size: 13px }
+    #elsewhere-demo input { margin: 0; width: 16px; height: 16px; accent-color: var(--blue) }
+    #elsewhere-demo .action button { color: var(--ink) }
+    #elsewhere-demo .action button:first-child { color: var(--blue) }
+    #elsewhere-demo .monitor {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 12px;
+    }
+    #elsewhere-demo .alert { color: var(--green); display: flex; gap: 7px; font-size: 13px; align-items: center }
+    #elsewhere-demo .monitor button svg { width: 16px; height: 16px }
+    #elsewhere-demo .action { margin: 8px 0 1px; flex-wrap: wrap; gap: 8px }
+    #elsewhere-demo progress {
+      display: block; appearance: none; margin: 6px 0 0 auto; width: 100%; height: 5px;
+      border: none; border-radius: 5px; overflow: hidden; color: var(--blue);
+      background: color-mix(in srgb, var(--blue) 12%, transparent);
+    }
+    #elsewhere-demo progress::-webkit-progress-bar { background: transparent }
+    #elsewhere-demo progress::-webkit-progress-value { background: var(--blue); border-radius: 5px }
+    #elsewhere-demo progress::-moz-progress-bar { background: var(--blue); border-radius: 5px }
+    @container (max-width: 535px) {
+      #elsewhere-demo .switcher { display: grid; grid-template-columns: 1fr 1fr }
+      #elsewhere-demo .switcher button { padding-inline: 4px }
+      #elsewhere-demo .os { display: none }
+      #elsewhere-demo .row { gap: 8px }
+      #elsewhere-demo .receipt { max-width: 48%; font-size: 12px }
+    }
+    @container (max-width: 385px) {
+      #elsewhere-demo .device { background: none; width: 22px; height: 28px }
+      #elsewhere-demo .row { gap: 6px }
+      #elsewhere-demo .brand span { display: none }
+      #elsewhere-demo .machine { font-size: 13px }
+      #elsewhere-demo .path { font-size: 11px }
+      #elsewhere-demo .line { gap: 3px }
+      #elsewhere-demo .subject { padding: 10px; gap: 7px }
+      #elsewhere-demo .subject .sub { font-size: 12px }
+    }
+    @media (pointer: coarse) {
+      #elsewhere-demo button, #elsewhere-demo label { min-height: 44px }
+    }
+  </style>
+  <div class="switcher" role="group" aria-label="Simulate a change in the selected workspace">
+    <button type="button" data-case="file" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H5v20h14V7zM14 2v5h5M9 14h6m-3-3v6"/></svg>Empty file</button>
+    <button type="button" data-case="bulk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19h20V7H11L9 4H2ZM2 9h20m-13 5h6m-3-3v6"/></svg>48 GB import</button>
+    <button type="button" data-case="ignore" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9.5 5.3A13 13 0 0 1 22 12q-1.2 2.2-3.2 3.9M6 6.5A17 17 0 0 0 2 12q7.5 10.5 16 5.7M10 10a3 3 0 0 0 4 4"/></svg>Ignored file</button>
+    <button type="button" data-case="edits" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="12" cy="19" r="2.5"/><path d="M6 8q0 4 3 4t3 4M18 8q0 4-3 4t-3 4"/></svg>Two edits</button>
+  </div>
+  <section class="app" aria-label="Workspace status">
+    <div class="head">
+      <svg aria-hidden="true" class="folder" viewBox="0 0 32 32">
+        <path d="M2 8a3 3 0 0 1 3-3h7l3 3h12a3 3 0 0 1 3 3v12a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4Z" fill="currentColor" fill-opacity=".12"/>
+        <path d="M10 15h12l-3-3m3 8H10l3 3" stroke-width="1.8"/>
+      </svg>
+      <div>
+        <div class="workspaces" role="group" aria-label="Workspace">
+          <button type="button" data-workspace="Studio" aria-pressed="true">Studio</button>
+          <button type="button" data-workspace="Research" aria-pressed="false">Research</button>
+        </div>
+        <div class="sub" id="ew-members">Two-way sync · 3 computers</div>
+      </div>
+      <div class="brand"><img src="../elsewhere-logo.svg" alt="Elsewhere"><span aria-hidden="true">Elsewhere</span></div>
+    </div>
+    <div class="subject">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="ew-file" d="M14 2H5v20h14V7zM14 2v5h5"/></svg>
+      <div><b id="ew-name">shot-list.txt</b><div id="ew-meta" class="sub">Empty file · 0 bytes</div></div>
+    </div>
+    <div class="row">
+      <div class="device"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></svg></div>
+      <div><div class="machine">Desk PC <span class="os">Windows</span></div><span class="path" id="ew-path-a">D:\A</span></div>
+      <div class="receipt" id="ew-a"></div>
+    </div>
+    <div class="row">
+      <div class="device"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 16 1.5 19v.5h21V19L20 16"/></svg></div>
+      <div><div class="machine">MacBook <span class="os">macOS</span></div><span class="path" id="ew-path-b">~/B</span></div>
+      <div class="receipt" id="ew-b"></div>
+    </div>
+    <div class="row" id="ew-linux">
+      <div class="device"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 6h6M9 10h6m-6 7h.01"/></svg></div>
+      <div><div class="machine">Linux PC</div><span class="path">/home/me/C</span></div>
+      <div class="receipt" id="ew-c"></div>
+    </div>
+    <div class="summary" role="status" aria-live="polite" aria-atomic="true">
+      <span id="ew-icon"></span>
+      <div><strong id="ew-result"></strong><div class="sub" id="ew-detail"></div></div>
+    </div>
+    <div class="monitor" id="ew-monitor" hidden>
+      <button type="button" id="ew-bell" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3c0 2-2 3-2 5h16c0-2-2-3-2-5V9a6 6 0 0 0-6-6M10 20a2.5 2.5 0 0 0 4 0"/></svg>
+        <span id="ew-belltext">Notify when ready on MacBook</span>
+      </button>
+      <div class="alert" id="ew-alert" role="status" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3c0 2-2 3-2 5h16c0-2-2-3-2-5V9a6 6 0 0 0-6-6M10 20a2.5 2.5 0 0 0 4 0"/></svg>
+        <span id="ew-alerttext">Notification · Studio is ready on MacBook.</span>
+      </div>
+      <button type="button" id="ew-keep" hidden>Keep both versions</button>
+    </div>
+  </section>
+  <div class="tools">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/><circle cx="8" cy="8" r="2.5" fill="var(--surface)"/><circle cx="16" cy="16" r="2.5" fill="var(--surface)"/></svg>
+    <span>Simulation</span>
+    <label id="ew-linux-option"><input type="checkbox" id="ew-online">Linux online during change</label>
+    <span id="ew-private" hidden>Linux PC isn't a member of Research.</span>
+  </div>
+  <div class="action" id="ew-actions" hidden>
+    <button type="button" id="ew-action"></button>
+    <button type="button" id="ew-finish">Finish import</button>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('elsewhere-demo')
+  const get = name => root.querySelector('#ew-' + name)
+  const tabs = Array.from(root.querySelectorAll('[data-case]'))
+  const workspaceButtons = Array.from(root.querySelectorAll('[data-workspace]'))
+  const names = tabs.map(t => t.dataset.case)
+  const glyphs = {
+    ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    quiet: '<path d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"/>',
+    active: '<path d="M3 11a9 9 0 0 1 16-5l2 3M21 4v5h-5m5 4a9 9 0 0 1-16 5l-2-3m0 5v-5h5"/>',
+    attention: '<path d="M12 3 22 21H2zM12 9v5m0 3h.01"/>',
+    skip: '<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7 18.3 18.3"/>'
+  }
+  const symbol = tag => '<svg aria-hidden="true" viewBox="0 0 24 24" class="' +
+    (tag === 'skip' ? 'quiet' : tag) + '">' + glyphs[tag] + '</svg>'
+  const pending = ['quiet','Offline','Waiting to sync']
+  const saved = ['ok','Saved here']
+  const received = ['ok','Confirmed']
+  function device(id, data) {
+    const [tag, label, hint, gb] = data
+    const el = get(id)
+    const line = document.createElement('div')
+    line.className = 'line ' + (tag === 'skip' ? 'quiet' : tag)
+    line.innerHTML = symbol(tag)
+    line.append(label)
+    el.replaceChildren(line)
+    if (hint) {
+      const detail = document.createElement('div')
+      detail.className = 'sub'
+      detail.textContent = hint
+      el.append(detail)
+    }
+    if (gb) {
+      const bar = document.createElement('progress')
+      bar.max = 48
+      bar.value = gb
+      bar.setAttribute('aria-label', (id === 'b' ? 'MacBook' : 'Linux PC') + ' import in GB')
+      el.append(bar)
+    }
+  }
+  function readState(data) {
+    return {
+      example: names.includes(data?.example) ? data.example : 'file',
+      online: data?.online === true,
+      note: data?.note === true,
+      done: data?.done === true,
+      notify: data?.notify === true,
+      resolved: data?.resolved === true
+    }
+  }
+  function restore(data) {
+    return {
+      selected: data?.selected === 'Research' ? 'Research' : 'Studio',
+      Studio: readState(data?.Studio),
+      Research: readState(data?.Research)
+    }
+  }
+  let model = restore(window.openai?.widgetState?.modelContent)
+  let state = model[model.selected]
+  const studioPath = get('path-a').textContent
+  function render() {
+    const {example, online, note, done, resolved, notify} = state
+    const research = model.selected === 'Research'
+    const filename = research ? 'notes.md' : 'shot-list.txt'
+    const ignoredFile = research ? 'notes.bak' : 'preview.tmp'
+    const selectedName = research ? 'Recordings/' : 'Footage/'
+    const media = research ? 'Recordings' : 'Footage'
+    workspaceButtons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.workspace === model.selected)))
+    get('members').textContent = 'Two-way sync · ' + (research ? '2' : '3') + ' computers'
+    get('path-a').textContent = research ? studioPath.slice(0,-1) + 'Research' : studioPath
+    get('path-b').textContent = research ? '~/Sources' : '~/B'
+    get('linux').hidden = get('linux-option').hidden = research
+    get('private').hidden = !research
+    get('alerttext').textContent = 'Notification · ' + model.selected + ' is ready on MacBook.'
+    const bulk = example === 'bulk'
+    const edits = example === 'edits'
+    const ignore = example === 'ignore'
+    tabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.case === example)))
+    get('online').checked = online
+    get('file').setAttribute('d', bulk ? 'M2 19h20V7H11L9 4H2ZM2 9h20' : 'M14 2H5v20h14V7zM14 2v5h5')
+    get('name').textContent = bulk ? selectedName : ignore ? ignoredFile : filename
+    get('meta').textContent = bulk ? (research ? 'Interview recordings · 48 GB' : 'Photos and video · 48 GB') :
+      ignore ? (research ? 'Matched *.bak in .ignore, line 1' : 'Matched *.tmp in .ignore, line 4') :
+      edits ? 'Desk PC and MacBook each edited the file offline' : 'Empty file · 0 bytes'
+    get('monitor').hidden = !(bulk && (!done || notify) || edits && !resolved)
+    get('bell').hidden = !bulk || done
+    get('bell').setAttribute('aria-pressed',String(notify))
+    get('belltext').textContent = notify ? 'MacBook alert on · Cancel' : 'Notify when ready on MacBook'
+    get('alert').hidden = !(bulk && done && notify)
+    get('keep').hidden = !edits || resolved
+    get('actions').hidden = !(bulk || edits && resolved)
+    get('action').hidden = bulk && note && !done
+    get('action').textContent = edits ? 'Replay conflict' : done ? 'Replay import' : 'Save ' + filename + ' now'
+    get('finish').hidden = !bulk || done
+    let a = saved, b = received, c = online ? received : pending
+    let status = 'ok'
+    let title = online ? 'Ready on all three computers' : 'Ready on MacBook'
+    let detail = online ? 'Both destinations confirmed the empty file.' :
+      'Linux PC can catch up from either computer when it reconnects.'
+    if (research) {
+      title = 'Ready on both computers'
+      detail = 'This file stays within Research. Studio is unchanged.'
+    }
+    if (bulk && !done) {
+      a = ['ok','48 GB here',note ? 'File saved' : 'Original files']
+      b = ['active','18 of 48 GB',note ? 'File confirmed' : 'Transferring',18]
+      if (online) c = ['active','12 of 48 GB',note ? 'File confirmed' : 'Transferring',12]
+      status = note ? 'ok' : 'active'
+      title = note ? filename + (online && !research ? ' reached both computers' : ' reached MacBook') :
+        media + (research ? ' are' : ' is') + ' still transferring'
+      detail = note ? 'The small save went first. The import continues.' :
+        'A new small file can go ahead of the remaining media.'
+    } else if (bulk) {
+      title = online ? 'Import complete on all three computers' : 'Import complete on MacBook'
+      detail = online ? 'Both destinations verified the 48 GB import.' : 'Linux PC is still waiting for the import.'
+      if (research) {
+        title = 'Import complete on both computers'
+        detail = 'MacBook verified the 48 GB import.'
+      }
+    } else if (ignore) {
+      a = ['ok','Local only']
+      b = ['skip','Excluded']
+      c = online ? b : ['quiet','Offline','Excluded']
+      title = ignoredFile + ' stays on Desk PC'
+      detail = 'The shared rule stops transfers. It leaves any existing copies alone.'
+    } else if (edits) {
+      a = b = resolved ? ['ok','Both saved'] : ['attention','Two versions']
+      if (online) c = a
+      status = resolved ? 'ok' : 'attention'
+      title = resolved ? 'Both edits have their own file' : 'Both edits are preserved'
+      detail = resolved ? (research ? 'notes.md and notes (MacBook).md' : 'shot-list.txt and shot-list (MacBook).txt') :
+        'Neither computer had seen the other edit. You can keep both copies.'
+    }
+    device('a',a)
+    device('b',b)
+    if (research) get('c').replaceChildren()
+    else device('c',c)
+    get('icon').innerHTML = symbol(status)
+    get('result').textContent = title
+    get('detail').textContent = detail
+  }
+  function update(changes) {
+    Object.assign(state,changes)
+    render()
+    window.openai?.setWidgetState?.({modelContent: structuredClone(model),privateContent: null})?.catch?.(() => {})
+  }
+  workspaceButtons.forEach(button => button.addEventListener('click', () => {
+    model.selected = button.dataset.workspace
+    state = model[model.selected]
+    update({})
+  }))
+  tabs.forEach(tab => tab.addEventListener('click', () => update({example: tab.dataset.case})))
+  get('online').addEventListener('change', e => update({online:e.target.checked}))
+  get('bell').addEventListener('click', () => update({notify:!state.notify}))
+  get('keep').addEventListener('click', () => {
+    update({resolved:true})
+    get('action').focus()
+  })
+  get('action').addEventListener('click', () => {
+    if (state.example === 'edits') {
+      update({resolved:false})
+      get('keep').focus()
+    } else if (state.done) update({done:false,note:false,notify:false})
+    else {
+      update({note:true})
+      get('finish').focus()
+    }
+  })
+  get('finish').addEventListener('click', () => {
+    update({done:true})
+    get('action').focus()
+  })
+  window.addEventListener('openai:set_globals', e => {
+    const globals = e.detail?.globals
+    if (globals && 'widgetState' in globals) {
+      model = restore(globals.widgetState?.modelContent)
+      state = model[model.selected]
+      render()
+    }
+  })
+  render()
+})()
+</script>
