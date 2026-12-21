@@ -19,6 +19,8 @@ import {
   Pause,
   Play,
   Search,
+  Server,
+  Help,
   Sidebar,
   type Icon,
 } from './icons'
@@ -126,6 +128,20 @@ export function CommandMenu({ collapse }: { collapse: () => void }) {
       run: () => open({ type: 'link' }),
     },
     { name: 'Enter a code', group: 'Actions', Icon: Paste, run: () => open({ type: 'paste' }) },
+    {
+      name: 'Link a server',
+      group: 'Actions',
+      Icon: Server,
+      extra: 'VPS Ubuntu Dokploy',
+      run: () => open({ type: 'linkServer' }),
+    },
+    {
+      name: 'How to sync',
+      group: 'Help',
+      Icon: Help,
+      extra: 'setup guide invitation',
+      run: () => open({ type: 'guide' }),
+    },
     ...data.workspaces.map((w) => ({
       name: w.name,
       extra: w.path,

@@ -257,6 +257,13 @@ impl Node {
         let mut draft = catalog.clone();
         let result = f(&mut draft)?;
         if draft != *catalog {
+            for ws in draft.workspaces.values_mut() {
+                ws.remote_folders.retain(|peer, _| {
+                    !ws.revoked
+                        && ws.offer.members.contains_key(peer)
+                        && !draft.blocked.contains(peer)
+                });
+            }
             self.0.db.save(&draft)?;
             *catalog = draft;
             drop(catalog);
@@ -379,6 +386,7 @@ impl Node {
         let disk = Root::bind(&root, &marker)?;
         let mut ws = Workspace {
             offer,
+            remote_folders: Default::default(),
             root,
             marker,
             paused: false,

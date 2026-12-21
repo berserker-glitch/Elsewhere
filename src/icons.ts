@@ -1,4 +1,5 @@
 export {
+  QuestionIcon as Help,
   HardDrivesIcon as Server,
   ArrowDownIcon as ArrowDown,
   ArrowUpIcon as ArrowUp,

@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Link2,
   RefreshCw,
+  Server,
   Lock,
   Paste,
   FolderClosed,
@@ -41,7 +42,7 @@ function Submit({
   children: ReactNode
   disabled?: boolean
   danger?: boolean
-  done?: () => void
+  done?: (id: string | null) => void
 }) {
   const [pending, busy] = useState(false)
   const [error, fail] = useState('')
@@ -50,9 +51,9 @@ function Submit({
     busy(true)
     fail('')
     try {
-      await api.action(action)
+      const id = await api.action(action)
       await refresh()
-      if (done) done()
+      if (done) done(id)
       else open(null)
     } catch (e) {
       fail(String(e))
@@ -80,9 +81,79 @@ function Submit({
   )
 }
 
-function LinkDialog({ paste = false }: { paste?: boolean }) {
+function Guide() {
+  const { data, open, go } = useApp()
+  const paired = data.devices.some((d) => d.paired)
+  return (
+    <Dialog title="How to sync a folder">
+      <ol className="guide">
+        <li>
+          <strong>Link your devices once</strong>
+          <p>
+            In Computers, share a code with your other computer or choose Link a server. Compare the codes
+            before approving. Linking alone shares no files.
+          </p>
+        </li>
+        <li>
+          <strong>Choose what to share</strong>
+          <p>In Workspaces, click New workspace. Pick a folder here and select the devices to invite.</p>
+        </li>
+        <li>
+          <strong>Choose the matching folder</strong>
+          <p>
+            For a server, click Set up folder here. For another computer, open Workspaces on that computer and
+            click Choose folder.
+          </p>
+        </li>
+      </ol>
+      <Hint>Edits and deletions sync both ways. Keep a separate backup.</Hint>
+      <details>
+        <summary>Devices on different networks?</summary>
+        <p>
+          For two computers without a shared VPN, enable Internet discovery and relays in Settings, then
+          restart both apps. For a public VPS, check that its UDP port (normally 43127) is reachable.
+        </p>
+      </details>
+      <div className="dialog-actions">
+        <button onClick={() => open(null)}>Close</button>
+        <button className="primary" onClick={() => (paired ? go('workspaces') : go('computers'))}>
+          {paired ? 'Open Workspaces' : 'Open Computers'}
+          <ChevronRight />
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+function TerminalCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState('')
+  const [manual, setManual] = useState(false)
+  const copy = async () => {
+    try {
+      await api.copy(command)
+      setCopied(command)
+      setManual(false)
+    } catch {
+      setManual(true)
+    }
+  }
+  return (
+    <>
+      <div className="terminal-command">
+        <code>{command}</code>
+        <button className="text" onClick={copy} aria-label={'Copy ' + command}>
+          {copied === command ? <Check /> : <Copy />}
+          {copied === command ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      {manual && <p>Select the command and copy it manually.</p>}
+    </>
+  )
+}
+
+function LinkDialog({ paste = false, server = false }: { paste?: boolean; server?: boolean }) {
   const { data, open, refresh, toast } = useApp()
-  const [tab, choose] = useState<'send' | 'join'>(paste ? 'join' : 'send')
+  const [tab, choose] = useState<'send' | 'join' | 'server'>(server ? 'server' : paste ? 'join' : 'send')
   const [invite, issued] = useState<Invitation>()
   const [code, write] = useState('')
   const [error, fail] = useState('')
@@ -121,7 +192,7 @@ function LinkDialog({ paste = false }: { paste?: boolean }) {
     fail('')
     canceled.current = false
     try {
-      await api.link(code.trim())
+      await api.link(code.replace(/\s/g, ''))
       await refresh()
       open(null)
       toast('Computer linked')
@@ -129,7 +200,18 @@ function LinkDialog({ paste = false }: { paste?: boolean }) {
       if (canceled.current) {
         open(null)
         toast('Link request canceled')
-      } else fail(String(e))
+      } else {
+        const message = String(e)
+        if (/expired|timed out|declined/.test(message)) {
+          write('')
+          fail(
+            message +
+              (tab === 'server'
+                ? ' Run elsewhere link on the server and paste the new code.'
+                : ' Ask the other device for a new code and try again.'),
+          )
+        } else fail(message)
+      }
     } finally {
       busy(false)
     }
@@ -149,7 +231,7 @@ function LinkDialog({ paste = false }: { paste?: boolean }) {
     open(null)
   }
   return (
-    <Dialog title="Link a computer" close={close}>
+    <Dialog title={tab === 'server' ? 'Link a server' : 'Link a computer'} close={close}>
       <div className="tabs">
         <button
           aria-pressed={tab === 'send'}
@@ -176,6 +258,21 @@ function LinkDialog({ paste = false }: { paste?: boolean }) {
         >
           <Paste />
           Enter a code
+        </button>
+        <button
+          aria-pressed={tab === 'server'}
+          disabled={pending}
+          onClick={() => {
+            if (invite) {
+              issued(undefined)
+              void api.action({ type: 'cancelInvite' }).catch((e) => fail(String(e)))
+            }
+            choose('server')
+            fail('')
+          }}
+        >
+          <Server />
+          Server
         </button>
       </div>
       {tab === 'send' ? (
@@ -222,7 +319,26 @@ function LinkDialog({ paste = false }: { paste?: boolean }) {
         <Verify request={data.outgoing} waiting />
       ) : (
         <>
-          <p>Paste the single-use code from the computer you want to link.</p>
+          {tab === 'server' ? (
+            <ol className="guide">
+              <li>
+                <strong>Open the server terminal</strong>
+                <p>
+                  In Dokploy, open Elsewhere Server, select Terminal and choose /bin/sh. Run this command.
+                </p>
+                <TerminalCommand command="elsewhere link" />
+              </li>
+              <li>
+                <strong>Paste the private code here</strong>
+                <p>Click Request link within 5 minutes. Keep the terminal open to approve the request.</p>
+              </li>
+            </ol>
+          ) : (
+            <p>
+              On the other computer, click Link a computer, then Copy code. Paste the code here and request a
+              link.
+            </p>
+          )}
           <textarea
             data-initial-focus
             autoFocus
@@ -231,15 +347,23 @@ function LinkDialog({ paste = false }: { paste?: boolean }) {
             rows={4}
             placeholder="elsewhere1.…"
             value={code}
-            onChange={(e) => write(e.target.value)}
+            onChange={(e) => {
+              write(e.target.value)
+              fail('')
+            }}
             spellCheck={false}
           />
         </>
       )}
-      {!data.relaysActive && !data.outgoing && (
+      {tab === 'server' && !data.outgoing && (
         <p className="micro">
-          Use a local network, VPN or reachable Elsewhere server. For other networks, enable Internet
-          discovery on both computers.
+          Different networks are fine. Your server needs a reachable UDP port, usually 43127.
+        </p>
+      )}
+      {tab !== 'server' && !data.relaysActive && !data.outgoing && (
+        <p className="micro">
+          Different networks? Unless you share a VPN, enable Internet discovery and relays in Settings and
+          restart both computers’ apps first.
         </p>
       )}
       {error && <Hint kind="error">{error}</Hint>}
@@ -275,11 +399,26 @@ function Verify({ request, waiting = false }: { request: LinkRequest; waiting?: 
           <p>{platform(request.os)}</p>
         </div>
       </div>
-      <p>
-        Check that this code matches on both computers.{' '}
-        {waiting ? 'Confirm on the other computer.' : 'Only approve a computer you recognize.'}
-      </p>
-      <div className="proof">{request.check}</div>
+      {waiting && request.os === 'server' ? (
+        <>
+          <p>In the server terminal, run this command to see the request.</p>
+          <TerminalCommand command="elsewhere status" />
+          <p>Check the computer name and compare these characters with the terminal.</p>
+          <div className="proof">{request.check}</div>
+          <p>
+            Only if they match, run this command on the server within 2 minutes. Otherwise cancel the request.
+          </p>
+          <TerminalCommand command={'elsewhere approve ' + request.check} />
+        </>
+      ) : (
+        <>
+          <p>
+            Check that this code matches on both computers.{' '}
+            {waiting ? 'Confirm on the other computer.' : 'Only approve a computer you recognize.'}
+          </p>
+          <div className="proof">{request.check}</div>
+        </>
+      )}
     </>
   )
 }
@@ -289,7 +428,7 @@ function Checklist({ selected, select }: { selected: string[]; select: (value: s
   const devices = data.devices.filter((d) => d.paired)
   return (
     <div>
-      <div className="label">Invite computers</div>
+      <div className="label">Choose devices to share with</div>
       {devices.length ? (
         <div className="checks">
           {devices.map((d) => (
@@ -399,11 +538,67 @@ function RuleTester({ text }: { text: string }) {
   )
 }
 
-function WorkspaceDialog({ invite }: { invite?: Offer }) {
+function ShareFolder({ peer }: { peer: string }) {
+  const { open, go, data } = useApp()
+  const device = data.devices.find((d) => d.id === peer)
+  const [selected, select] = useState('')
+  const choices = data.workspaces.filter(
+    (w) => w.owner === data.device.id && !w.revoked && !w.members.some((m) => m.id === peer),
+  )
+  const ws = choices.find((w) => w.id === selected)
+  if (!device?.paired)
+    return (
+      <Dialog title="Computer unlinked">
+        <p>Link this computer again to share a folder.</p>
+      </Dialog>
+    )
+  if (!choices.length && !selected) return <WorkspaceDialog peer={peer} />
+  return (
+    <Dialog title={'Share with ' + device.name}>
+      <p>Choose a workspace you own or start with another folder.</p>
+      <div className="checks">
+        {choices.map((w) => (
+          <label key={w.id} className="check">
+            <input type="radio" name="space" checked={selected === w.id} onChange={() => select(w.id)} />
+            <span className="grow">
+              <strong>{w.name}</strong>
+              <small title={w.path}>{w.path}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      <button onClick={() => open({ type: 'createFor', peer })}>
+        <FolderOpen />
+        Use a different folder
+      </button>
+      {ws && (
+        <Hint>
+          {device.os === 'server'
+            ? 'After inviting the server, click Set up folder to accept.'
+            : 'After inviting this computer, open Workspaces there and click Choose folder.'}{' '}
+          Files and deletions sync both ways.
+        </Hint>
+      )}
+      <div className="dialog-actions">
+        <button onClick={() => open(null)}>Cancel</button>
+        {ws && (
+          <Submit
+            action={{ type: 'setMembers', id: ws.id, peers: [...ws.members.map((m) => m.id), peer] }}
+            done={() => go('workspaces', ws.id)}
+          >
+            Invite {device.name}
+          </Submit>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
+function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
   const { go, open, data } = useApp()
   const [name, rename] = useState(invite?.name ?? '')
   const [path, choose] = useState('')
-  const [selected, select] = useState<string[]>([])
+  const [selected, select] = useState<string[]>(peer ? [peer] : [])
   const [preview, review] = useState<Preview>()
   const [pending, busy] = useState(false)
   const [error, fail] = useState('')
@@ -413,7 +608,6 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
       if (result) {
         choose(result)
         fail('')
-        if (!name.trim()) rename(result.split(/[\\/]/).pop()?.slice(0, 64) ?? '')
       }
     } catch (e) {
       fail(String(e))
@@ -431,26 +625,16 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
     }
   }
   const reviewedPath = preview?.path ?? path.trim()
+  const folderName = path.trim().split(/[\\/]/).filter(Boolean).pop()?.slice(0, 64) ?? ''
+  const workspaceName = name.trim() || folderName
   const action: Action = invite
     ? { type: 'join', id: invite.id, path: reviewedPath }
-    : { type: 'create', name: name.trim(), path: reviewedPath, peers: selected }
+    : { type: 'create', name: workspaceName, path: reviewedPath, peers: selected }
   const sharingWith = invite?.members ?? data.devices.filter((d) => selected.includes(d.id))
   return (
     <Dialog title={preview ? 'Review workspace' : invite ? 'Join ' + invite.name : 'New workspace'}>
       {!preview ? (
         <>
-          {!invite && (
-            <Field label="Workspace name">
-              <input
-                data-initial-focus
-                value={name}
-                disabled={pending}
-                onChange={(e) => rename(e.target.value)}
-                maxLength={64}
-                placeholder="e.g. Studio"
-              />
-            </Field>
-          )}
           <div>
             <label className="label" htmlFor="local-path">
               Folder on this computer
@@ -458,7 +642,7 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
             <div className="path-field">
               <input
                 id="local-path"
-                data-initial-focus={invite ? '' : undefined}
+                data-initial-focus
                 disabled={pending}
                 placeholder="Enter a local folder path"
                 value={path}
@@ -470,8 +654,23 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
                 Browse
               </button>
             </div>
-            <p className="micro">Select one local folder. Changes will sync in both directions.</p>
+            <p className="micro">
+              {invite
+                ? 'Choose an empty folder to download a copy, or an existing one to combine files.'
+                : 'Select the folder you want to keep in sync. You can review it before sharing.'}
+            </p>
           </div>
+          {!invite && (
+            <Field label="Workspace name">
+              <input
+                value={name}
+                disabled={pending}
+                onChange={(e) => rename(e.target.value)}
+                maxLength={64}
+                placeholder={folderName || 'Uses the folder name by default'}
+              />
+            </Field>
+          )}
           {invite ? (
             <Hint>
               Share with {invite.members.map((d) => d.name).join(', ')}. Each computer uses its own folder.
@@ -483,7 +682,11 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
           {error && <Hint kind="error">{error}</Hint>}
           <div className="dialog-actions">
             <button onClick={() => open(null)}>Cancel</button>
-            <button className="primary" onClick={inspect} disabled={!name.trim() || !path.trim() || pending}>
+            <button
+              className="primary"
+              onClick={inspect}
+              disabled={!workspaceName || !path.trim() || pending}
+            >
               {pending ? <Spinner /> : 'Review folder'}
               {!pending && <ChevronRight />}
             </button>
@@ -494,7 +697,7 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
           <section className="review">
             <strong>
               <FolderClosed weight="duotone" />
-              {name}
+              {workspaceName}
             </strong>
             <code>{preview.path}</code>
             <div>
@@ -534,9 +737,15 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
             !selected.length && <p>This folder stays on this computer until you invite another one.</p>
           )}
           {!invite && sharingWith.some((d) => d.os === 'server') && (
-            <Hint>
-              After creating this workspace, open its details and choose Set up folder beside your server.
-            </Hint>
+            <Hint>Next, click Set up folder to create the matching folder on your server.</Hint>
+          )}
+          {!invite && sharingWith.some((d) => d.os !== 'server') && (
+            <p>To accept, open Workspaces on each invited computer and click Choose folder.</p>
+          )}
+          {!!sharingWith.length && (
+            <p className="micro">
+              Devices in this workspace can see your folder name. Its parent path stays private.
+            </p>
           )}
           {!!sharingWith.length && (
             <Hint kind="warn">
@@ -546,7 +755,7 @@ function WorkspaceDialog({ invite }: { invite?: Offer }) {
           )}
           <div className="dialog-actions">
             <button onClick={() => review(undefined)}>Back</button>
-            <Submit action={action} done={() => go('workspaces')}>
+            <Submit action={action} done={(id) => go('workspaces', id ?? undefined)}>
               {invite ? 'Join workspace' : 'Create workspace'}
             </Submit>
           </div>
@@ -564,19 +773,26 @@ function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
   const [saving, setSaving] = useState(false)
   const [attempt, retry] = useState(0)
   const server = ws.members.find((m) => m.id === peer)
+  const invalidName = /^\.|[\\/:<>"|?*]|\.$/.test(name.trim())
   useEffect(() => {
     let active = true
+    let timer: number | undefined
     setError('')
-    void api
-      .serverFolder(peer, ws.id)
-      .then((value) => {
+    async function check(remaining: number) {
+      try {
+        const value = await api.serverFolder(peer, ws.id)
         if (active) setInfo(value)
-      })
-      .catch((e) => {
-        if (active) setError(String(e))
-      })
+      } catch (e) {
+        if (!active) return
+        if (remaining && String(e).includes('has not received this invitation')) {
+          timer = window.setTimeout(() => void check(remaining - 1), 1200)
+        } else setError(String(e))
+      }
+    }
+    void check(3)
     return () => {
       active = false
+      window.clearTimeout(timer)
     }
   }, [ws.id, peer, attempt])
   const create = async () => {
@@ -594,7 +810,7 @@ function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
     }
   }
   return (
-    <Dialog title="Server folder">
+    <Dialog title={info?.folder ? 'Server folder linked' : 'Set up server folder'}>
       <section className="review">
         <strong>
           <Computer os="server" />
@@ -606,7 +822,14 @@ function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
             {info.available !== null && ' · ' + size(info.available) + ' free'}
           </div>
         )}
-        {info?.folder && <code>{info.folder}</code>}
+        <div>On this computer</div>
+        <code>{ws.path}</code>
+        {info?.folder && (
+          <div>
+            On {server?.name}
+            <code>{server?.folder || info.folder}</code>
+          </div>
+        )}
       </section>
       {!info && !error && (
         <p>
@@ -620,18 +843,35 @@ function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
           </p>
         ) : (
           <>
+            <p>
+              Accept the invitation to <b>{ws.name}</b> by creating a new folder on <b>{server?.name}</b>. No
+              terminal needed.
+            </p>
             <Field label="New folder on the server">
               <input
                 value={name}
                 maxLength={255}
                 disabled={saving}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  setError('')
+                }}
               />
             </Field>
-            <p>
-              Use a single folder name. Files and deletions will sync both ways. To merge an existing folder,
-              use the server terminal.
-            </p>
+            {invalidName && (
+              <Hint kind="error">
+                Enter a folder name like Studio, without a path, special characters or a dot at either end.
+              </Hint>
+            )}
+            <Hint>Files and deletions will sync both ways. Existing server folders stay separate.</Hint>
+            <details>
+              <summary>Use an existing server folder</summary>
+              <p>
+                Back up both folders first. In the server terminal, replace FOLDER with the name of a folder
+                under the sync root. This merges its files with this computer.
+              </p>
+              <code className="merge-command">elsewhere join {ws.id} "FOLDER" --merge</code>
+            </details>
           </>
         ))}
       {error && <Hint kind="error">{error}</Hint>}
@@ -645,7 +885,12 @@ function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
           </button>
         )}
         {info && !info.folder && (
-          <button className="primary" aria-busy={saving} disabled={saving || !name.trim()} onClick={create}>
+          <button
+            className="primary"
+            aria-busy={saving}
+            disabled={saving || !name.trim() || invalidName}
+            onClick={create}
+          >
             {saving ? <Spinner /> : <FolderClosed />}Create and sync
           </button>
         )}
@@ -857,7 +1102,11 @@ export function Panels({
       </Dialog>
     )
   if (!panel) return null
+  if (panel.type === 'guide') return <Guide />
+  if (panel.type === 'linkServer') return <LinkDialog server />
   if (panel.type === 'link' || panel.type === 'paste') return <LinkDialog paste={panel.type === 'paste'} />
+  if (panel.type === 'share') return <ShareFolder peer={panel.peer} />
+  if (panel.type === 'createFor') return <WorkspaceDialog peer={panel.peer} />
   if (panel.type === 'create') return <WorkspaceDialog />
   if (panel.type === 'confirm')
     return (

@@ -11,6 +11,9 @@ pub(crate) const INLINE: u64 = 4096;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct Summary {
+    // Optional for peers running 0.2 or 0.3.0. For display only, never a filesystem input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
     pub ready: bool,
     pub paused: bool,
     pub seq: [i64; 2],

@@ -134,6 +134,14 @@ async fn server_only_creates_fresh_folders_and_syncs_both_ways() -> Result<()> {
         .server_folder(peer, &id, Some("shared".into()))
         .await?;
     assert_eq!(info.folder.as_deref(), Some("shared"));
+    wait_state(&desktop.node, |s| {
+        s.workspaces[0].members[0].folder.as_deref() == Some("shared")
+    })
+    .await?;
+    wait_state(&server.node, |s| {
+        s.workspaces[0].members[0].folder.as_deref() == Some("Project")
+    })
+    .await?;
     let again = desktop
         .node
         .server_folder(peer, &id, Some("duplicate".into()))
@@ -536,6 +544,14 @@ async fn two_peers_exchange_files_and_directories() -> Result<()> {
     b.join(&id, &two).await?;
     a.synced(&id).await?;
     b.synced(&id).await?;
+    wait_state(&a.node, |s| {
+        s.workspaces[0].members[0].folder.as_deref() == Some("B")
+    })
+    .await?;
+    wait_state(&b.node, |s| {
+        s.workspaces[0].members[0].folder.as_deref() == Some("A")
+    })
+    .await?;
     assert!(is(two.join("first.txt"), b"hello"));
     assert!(is(one.join("second.txt"), b"world"));
     assert!(two.join("album/empty").is_dir());

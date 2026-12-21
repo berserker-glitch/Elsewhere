@@ -18,7 +18,8 @@ const HELP: &str = "Elsewhere Server
   elsewhere status [--json]                 Devices, requests, folders and reviews
   elsewhere approve A1B2 C3D4               Confirm the code shown on both devices
   elsewhere reject                          Reject a pending request
-  elsewhere join ID FOLDER [--merge]        Accept a workspace under the sync root
+  elsewhere join ID                         Create a folder with the workspace name
+  elsewhere join ID FOLDER [--merge]        Choose a name. Use --merge for an existing folder
   elsewhere pause ID | resume ID | rescan ID
   elsewhere deletions ID TOKEN              Approve the reviewed deletion batch
   elsewhere rules ID accept|reject          Resolve an incoming .ignore change
@@ -31,7 +32,7 @@ fn dispatch(node: &Node, args: &[String]) -> Result<String> {
         ["health"] => return Ok("ready".into()),
         ["link"] => {
             return Ok(format!(
-                "Paste this private code into Computers > Enter a code within five minutes.\n\n{}\n\nThen run 'elsewhere status' and compare both verification codes.\nApprove only a trusted device. It may create new folders here.",
+                "On your computer, open Elsewhere > Computers > Link a server.\nPaste this private code and click Request link within five minutes.\n\n{}\n\nBack here, run 'elsewhere status' and compare the codes.\nOnly approve a trusted device. It may create new folders here.",
                 node.invitation()?.code
             ));
         }
@@ -45,6 +46,9 @@ fn dispatch(node: &Node, args: &[String]) -> Result<String> {
                 s.devices.iter().filter(|d| d.paired).count(),
                 s.workspaces.len()
             )];
+            if s.incoming.is_none() && !s.devices.iter().any(|d| d.paired) {
+                lines.push("To connect your first computer, run  elsewhere link".into());
+            }
             if let Some(link) = s.incoming {
                 lines.push(format!("Link request from {} ({})\nIf both screens show {}, run  elsewhere approve {}\nOtherwise run  elsewhere reject",link.name,link.os,link.check,link.check));
             }
@@ -57,12 +61,14 @@ fn dispatch(node: &Node, args: &[String]) -> Result<String> {
                 ));
             }
             for i in s.invitations {
+                let owner = i
+                    .members
+                    .iter()
+                    .find(|d| d.id == i.owner)
+                    .map_or("the inviting computer", |d| d.name.as_str());
                 lines.push(format!(
-                    "Invitation {}  {}  from {}  ({} members)",
-                    i.id,
-                    i.name,
-                    i.owner,
-                    i.members.len()
+                    "Folder needed for {:?}. On {}, open Workspaces and click Set up folder.\nOr create a new folder with the workspace name here by running  elsewhere join {}",
+                    i.name, owner, i.id
                 ));
             }
             for w in s.workspaces {
@@ -102,6 +108,17 @@ fn dispatch(node: &Node, args: &[String]) -> Result<String> {
                 "Compare the eight characters before approving."
             );
             node.approve(&link.id, accept)?;
+        }
+        ["join", id] => {
+            let invite = node
+                .snapshot()?
+                .invitations
+                .into_iter()
+                .find(|i| i.id == *id)
+                .context(
+                    "No matching invitation. Run elsewhere status to see pending workspaces.",
+                )?;
+            node.join_server_folder(id, &invite.name, false)?;
         }
         ["join", id, name] => node.join_server_folder(id, name, false)?,
         ["join", id, name, "--merge"] => node.join_server_folder(id, name, true)?,

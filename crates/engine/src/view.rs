@@ -38,6 +38,7 @@ impl DeviceView {
 #[serde(rename_all = "camelCase")]
 pub struct MemberView {
     pub id: String,
+    pub folder: Option<String>,
     pub name: String,
     pub os: String,
     pub state: String,
@@ -175,6 +176,7 @@ impl Node {
             };
             members.push(MemberView {
                 id: id.clone(),
+                folder: w.remote_folders.get(id).cloned(),
                 name: d.name.clone(),
                 os: d.os.clone(),
                 state: status.into(),

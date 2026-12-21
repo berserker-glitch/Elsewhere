@@ -77,7 +77,7 @@ pub enum Action {
     ClearActivity,
 }
 
-fn execute(app: &tauri::AppHandle, node: &Node, action: Action) -> anyhow::Result<()> {
+fn execute(app: &tauri::AppHandle, node: &Node, action: Action) -> anyhow::Result<Option<String>> {
     match action {
         Action::Settings { settings } => {
             let previous = node.settings().start_at_login;
@@ -93,10 +93,10 @@ fn execute(app: &tauri::AppHandle, node: &Node, action: Action) -> anyhow::Resul
             }
         }
         Action::Create { name, path, peers } => {
-            node.create(&name, path, &peers)?;
+            return node.create(&name, path, &peers).map(Some);
         }
         Action::Join { id, path } => {
-            node.join(&id, path)?;
+            return node.join(&id, path).map(Some);
         }
         Action::SetMembers { id, peers } => node.set_members(&id, &peers)?,
         Action::Dismiss { id } => node.dismiss(&id)?,
@@ -127,7 +127,7 @@ fn execute(app: &tauri::AppHandle, node: &Node, action: Action) -> anyhow::Resul
         Action::CancelLink { check } => node.cancel_link(&check),
         Action::ClearActivity => node.clear_activity()?,
     }
-    Ok(())
+    Ok(None)
 }
 
 async fn blocking<T: Send + 'static>(
@@ -140,7 +140,11 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn action(app: tauri::AppHandle, node: State<'_, Node>, action: Action) -> Reply<()> {
+pub async fn action(
+    app: tauri::AppHandle,
+    node: State<'_, Node>,
+    action: Action,
+) -> Reply<Option<String>> {
     let node = node.inner().clone();
     blocking(move || execute(&app, &node, action)).await
 }
@@ -187,7 +191,18 @@ pub async fn test_rules(text: String, path: String) -> Reply<elsewhere_engine::R
 }
 #[tauri::command]
 pub fn copy_code(code: String) -> Reply<()> {
-    if !code.starts_with("elsewhere1.") || code.len() > 8192 {
+    let command = matches!(code.as_str(), "elsewhere link" | "elsewhere status")
+        || code.strip_prefix("elsewhere approve ").is_some_and(|v| {
+            v.len() == 9
+                && v.bytes().enumerate().all(|(i, b)| {
+                    if i == 4 {
+                        b == b' '
+                    } else {
+                        b.is_ascii_hexdigit()
+                    }
+                })
+        });
+    if !command && (!code.starts_with("elsewhere1.") || code.len() > 8192) {
         return Err("Invalid invitation.".into());
     }
     arboard::Clipboard::new()

@@ -30,6 +30,20 @@ enum Announcement {
     Reply,
 }
 
+// Share just the folder name, without account names or parent directories.
+// The standard container mount is a useful location and exposes no host paths.
+fn folder_label(root: &std::path::Path, server: bool) -> Option<String> {
+    let name = root.file_name()?.to_str()?;
+    if name.contains(['/', '\\']) || name.chars().any(char::is_control) || name.len() > 1024 {
+        return None;
+    }
+    if server && root.parent() == Some(std::path::Path::new("/sync")) {
+        Some(format!("/sync/{name}"))
+    } else {
+        Some(name.to_owned())
+    }
+}
+
 impl Node {
     pub(crate) fn address(&self, device: &Device) -> Result<EndpointAddr> {
         device.validate()?;
@@ -364,6 +378,11 @@ impl Node {
             active.insert(
                 id.clone(),
                 Summary {
+                    folder: if confirmed.contains(id) && !ws.paused {
+                        folder_label(&ws.root, self.0.server.is_some())
+                    } else {
+                        None
+                    },
                     ready,
                     paused: ws.paused,
                     seq,
@@ -429,6 +448,35 @@ impl Node {
                     {
                         new_invite |= !c.offers.contains_key(&offer.id);
                         c.offers.insert(offer.id.clone(), offer.clone());
+                    }
+                }
+            }
+            if source == Announcement::Request {
+                for (id, ws) in &mut c.workspaces {
+                    if ws.revoked || !ws.offer.members.contains_key(peer) {
+                        continue;
+                    }
+                    match hello.active.get(id) {
+                        Some(other) => {
+                            if let Some(label) = &other.folder {
+                                let name = if hello.device.os == "server" {
+                                    label.strip_prefix("/sync/").unwrap_or(label)
+                                } else {
+                                    label.as_str()
+                                };
+                                if !name.is_empty()
+                                    && name.len() <= 1024
+                                    && !matches!(name, "." | "..")
+                                    && !name.contains(['/', '\\'])
+                                    && !name.chars().any(char::is_control)
+                                {
+                                    ws.remote_folders.insert(peer.into(), label.clone());
+                                }
+                            }
+                        }
+                        None => {
+                            ws.remote_folders.remove(peer);
+                        }
                     }
                 }
             }

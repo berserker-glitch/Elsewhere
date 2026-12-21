@@ -12,6 +12,7 @@ import {
   CircleAlert,
   FolderClosed,
   Gear,
+  Help,
   Keyboard,
   Lock,
   Minus,
@@ -188,7 +189,9 @@ function App() {
   }, [panel, editing])
   const [dismissed, setDismissed] = useState('')
   const linkRequest =
-    data?.incoming && data.incoming.check !== dismissed && (!panel || panel.type === 'link')
+    data?.incoming &&
+    data.incoming.check !== dismissed &&
+    (!panel || panel.type === 'link' || panel.type === 'paste' || panel.type === 'linkServer')
       ? data.incoming
       : null
   const [collapsed, hide] = useState(() => localStorage.getItem('sidebar') === 'hidden')
@@ -370,6 +373,10 @@ function App() {
               {data.relaysActive ? 'Internet & direct' : 'Direct connections'}
               <i />
               Encrypted
+            </button>
+            <button onClick={() => open({ type: 'guide' })}>
+              <Help />
+              How to sync
             </button>
             <button onClick={() => open({ type: 'shortcuts' })}>
               <Keyboard />

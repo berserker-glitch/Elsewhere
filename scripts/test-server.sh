@@ -21,6 +21,8 @@ for attempt in 1 2; do
   done
   test "$("$binary" health)" = ready
   test "$(stat -c %a "$ELSEWHERE_DATA/control.sock")" = 600
+  "$binary" status | grep -q 'elsewhere link'
+  if "$binary" join missing 2>/dev/null; then exit 1; fi
   "$binary" status --json | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["device"]["os"]=="server" and not s["devices"]'
   "$binary" link | grep -q '^elsewhere1\.'
   if grep -q 'elsewhere1\.' "$scratch/log"; then exit 1; fi

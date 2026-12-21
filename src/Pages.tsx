@@ -13,9 +13,12 @@ import {
   Paste,
   Pencil,
   Search,
+  Server,
+  Plus,
   Trash2,
   Unlink,
 } from './icons'
+import { DeviceShares } from './Folders'
 import { api, platform, quantity, time, type Activity, type Settings } from './api'
 import { Computer, Field, Hint, Spinner, Status, useApp } from './ui'
 
@@ -23,12 +26,16 @@ export function Computers({ onReview }: { onReview: () => void }) {
   const { data, open, go } = useApp()
   return (
     <>
-      <header>
+      <header className="computers-header">
         <h1>Computers</h1>
         <div className="tools">
           <button onClick={() => open({ type: 'paste' })}>
             <Paste />
             Enter a code
+          </button>
+          <button onClick={() => open({ type: 'linkServer' })}>
+            <Server />
+            Link a server
           </button>
           <button className="primary" onClick={() => open({ type: 'link' })}>
             <Link2 />
@@ -42,6 +49,21 @@ export function Computers({ onReview }: { onReview: () => void }) {
           <button onClick={onReview}>Review</button>
         </div>
       )}
+      {data.invitations.map((inv) => (
+        <div className="invite" key={inv.id}>
+          <Folder />
+          <div className="grow">
+            <strong>{inv.name}</strong>
+            <p>
+              {inv.members.find((d) => d.id === inv.owner)?.name} invited you. Choose a folder here to start
+              syncing.
+            </p>
+          </div>
+          <button className="primary" onClick={() => open({ type: 'join', id: inv.id })}>
+            Choose folder
+          </button>
+        </div>
+      ))}
       <div className="section-label">This computer</div>
       <section className="group">
         <div className="device row">
@@ -62,56 +84,62 @@ export function Computers({ onReview }: { onReview: () => void }) {
       </section>
       <div className="section-label">Linked computers</div>
       {data.devices.length ? (
-        <section className="group">
+        <section className="device-list">
           {data.devices.map((d) => {
             const spaces = data.workspaces.filter((w) => !w.revoked && w.members.some((m) => m.id === d.id))
             return (
-              <div className="device row" key={d.id}>
-                <span className="tile neutral">
-                  <Computer os={d.os} />
-                </span>
-                <div className="grow">
-                  <strong title={d.name}>{d.name}</strong>
-                  <p>
-                    {platform(d.os)} · {quantity(spaces.length, 'shared workspace')}
-                    {!d.paired ? ' · Via workspace' : ''}
-                  </p>
-                  {!d.online && (
-                    <p className="micro">
-                      {d.lastSeen ? 'Last seen ' + time(d.lastSeen) : 'Waiting for connection'}
+              <article className="computer-section" key={d.id}>
+                <div className="device row">
+                  <span className="tile neutral">
+                    <Computer os={d.os} />
+                  </span>
+                  <div className="grow">
+                    <strong title={d.name}>{d.name}</strong>
+                    <p>
+                      {platform(d.os)} · {quantity(spaces.length, 'workspace')}
+                      {!d.paired ? ' · Via workspace' : ''}
                     </p>
+                    {!d.online && (
+                      <p className="micro">
+                        {d.lastSeen ? 'Last seen ' + time(d.lastSeen) : 'Waiting for connection'}
+                      </p>
+                    )}
+                  </div>
+                  <Status value={d.online ? 'online' : 'offline'} />
+                  {d.paired && (
+                    <button onClick={() => open({ type: 'share', peer: d.id })}>
+                      <Plus />
+                      Share folder
+                    </button>
                   )}
-                  {spaces.length > 0 && (
-                    <div className="shared-folders">
-                      {spaces.map((w) => (
-                        <button key={w.id} title={w.name} onClick={() => go('workspaces', w.id)}>
-                          <Folder />
-                          <span>{w.name}</span>
-                        </button>
-                      ))}
-                    </div>
+                  {d.paired && (
+                    <button
+                      className="icon danger"
+                      title="Unlink computer"
+                      aria-label={'Unlink ' + d.name}
+                      onClick={() =>
+                        open({
+                          type: 'confirm',
+                          title: 'Unlink ' + d.name + '?',
+                          body: 'This removes the computer from your workspaces. Shared workspaces you joined together will stop syncing here. Existing files stay on each computer.',
+                          button: 'Unlink computer',
+                          action: { type: 'unlink', id: d.id },
+                        })
+                      }
+                    >
+                      <Unlink />
+                    </button>
                   )}
                 </div>
-                <Status value={d.online ? 'online' : 'offline'} />
-                {d.paired && (
-                  <button
-                    className="icon danger"
-                    title="Unlink computer"
-                    aria-label={'Unlink ' + d.name}
-                    onClick={() =>
-                      open({
-                        type: 'confirm',
-                        title: 'Unlink ' + d.name + '?',
-                        body: 'This removes the computer from your workspaces. Shared workspaces you joined together will stop syncing here. Existing files stay on each computer.',
-                        button: 'Unlink computer',
-                        action: { type: 'unlink', id: d.id },
-                      })
-                    }
-                  >
-                    <Unlink />
-                  </button>
+                {spaces.length ? (
+                  <DeviceShares device={d} spaces={spaces} />
+                ) : (
+                  <p className="nothing-shared">
+                    No folders shared yet.{' '}
+                    {d.paired && 'Choose Share folder to select a folder on this computer.'}
+                  </p>
                 )}
-              </div>
+              </article>
             )
           })}
         </section>
@@ -314,7 +342,9 @@ export function SettingsPage({ onEditing }: { onEditing: (dirty: boolean) => voi
     void getVersion().then(setVersion)
     const sub = listen<string>('update-status', (e) => setUpdateStatus(e.payload))
     void api.updateStatus().then(setUpdateStatus)
-    return () => { void sub.then((off) => off()) }
+    return () => {
+      void sub.then((off) => off())
+    }
   }, [])
   useEffect(() => {
     let active = true
@@ -411,7 +441,7 @@ export function SettingsPage({ onEditing }: { onEditing: (dirty: boolean) => voi
         </div>
         <Switch
           name="Internet discovery and relays"
-          detail="Connect across networks using Iroh’s public services. They see connection metadata. Files stay encrypted. Requires a restart."
+          detail="For computers on different networks, turn this on and restart both apps. Iroh sees connection details, but files stay encrypted. A reachable VPS works without this."
           on={draft.relays}
           toggle={() => edit({ ...draft, relays: !draft.relays })}
         />

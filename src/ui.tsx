@@ -5,7 +5,8 @@ import { type Action, type Snapshot } from './api'
 export type Page = 'workspaces' | 'computers' | 'activity' | 'settings'
 export type Panel =
   | { type: 'server'; id: string; peer: string }
-  | { type: 'link' | 'create' | 'paste' | 'commands' | 'shortcuts' }
+  | { type: 'share' | 'createFor'; peer: string }
+  | { type: 'link' | 'create' | 'paste' | 'commands' | 'shortcuts' | 'guide' | 'linkServer' }
   | {
       type: 'join' | 'members' | 'rules' | 'skipped' | 'deleteReview' | 'ruleReview' | 'destination'
       id: string
@@ -44,7 +45,7 @@ const names: Record<string, string> = {
   removed: 'Access removed',
   local: 'This computer only',
   indexing: 'Indexing',
-  invited: 'Invitation sent',
+  invited: 'Folder needed',
   checking: 'Checking',
   waiting: 'Waiting for computers',
   online: 'Connected',

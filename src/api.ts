@@ -25,6 +25,7 @@ export interface LinkRequest extends Person {
 }
 export interface Member extends Person {
   state: string
+  folder: string | null
 }
 export interface ServerFolder {
   folder: string | null
@@ -124,7 +125,7 @@ export const api = {
   updateGuard: (busy: boolean) => invoke<void>('update_guard', { busy }),
   startupWarning: () => invoke<string | null>('startup_warning'),
   snapshot: () => invoke<Snapshot>('snapshot'),
-  action: (action: Action) => invoke<void>('action', { action }),
+  action: (action: Action) => invoke<string | null>('action', { action }),
   invitation: () => invoke<Invitation>('invitation'),
   link: (code: string) => invoke<void>('link', { code }),
   serverFolder: (peer: string, id: string, create: string | null = null) =>

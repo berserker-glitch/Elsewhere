@@ -25,9 +25,13 @@ After the first launch, Elsewhere starts automatically when you sign in. Change 
 1. Open Elsewhere on both computers. Give each computer a recognizable name in **Settings** and save the changes.
 2. On the first computer, choose **Link a computer** and copy the private code. Keep the dialog open. The code expires after five minutes and can only be used once.
 3. On the second computer, choose **Enter a code** and paste it. Check that the short verification codes match on both screens, then approve on the first computer. Linking alone shares no folders.
-4. Choose **New workspace**, name it, select a local folder and check the computers to invite. Review the local contents and the selected computers.
+4. Choose **New workspace**, select a local folder and check the computers to invite. The workspace name defaults to your folder name. Review the local contents and the selected computers.
 5. On each invited computer, open **Workspaces**, choose **Choose folder** and select a different local path. Review the folder before joining. Files unique to either side will be shared.
-6. Open the workspace to check progress and individual computer status. **Notify when ready** asks for one confirmation from the selected computer. The request lasts until the app quits.
+6. Open **Details → Sync options and recovery → Notify when ready** to request one alert when the selected computer catches up. The request lasts until the app quits.
+
+**Workspaces** lists each folder and its sync status by device. **Computers** shows which folders you share with each machine. Click **Share folder** there to invite it to an existing workspace or create a new one. For a linked server, choose **Set up folder** on this computer, then **Create and sync**.
+
+Starting with 0.3.1, participating devices exchange folder names for display. Desktop parent paths stay private. The standard container shows its folder under `/sync`. Offline names are last known. Older versions can still sync but may not show remote folder names.
 
 Direct connections are the default. Use a reachable local network or an existing VPN. To use Iroh discovery and relay services across networks, enable **Internet discovery and relays** in Settings on each computer, save and restart. The services can see connection metadata. File transfers are encrypted. A computer that has the latest version needs to be online to supply it.
 
@@ -44,7 +48,7 @@ target/
 
 New exclusions leave existing copies in place. If an incoming change could expose previously excluded files, review it locally. Click the skipped count in workspace details for examples from the last full scan.
 
-- The private `.elsewhere` directory holds the folder identity, partial downloads and recovery copies. Leave it in place. The **Recovery** button opens the saved copies. Check disk usage regularly because recovery has no automatic retention limit yet.
+- The private `.elsewhere` directory holds the folder identity, partial downloads and recovery copies. Leave it in place. Open **Details → Sync options and recovery → Recovery** for saved copies. Check disk usage regularly because recovery has no automatic retention limit yet.
 - Elsewhere preserves concurrent versions and holds batches of 50 or more missing paths for review. If a volume disappears or its identity changes, reconnect the correct folder before rescanning.
 - The preview supports ordinary files and directories. It skips links and junctions. Incompatible names, permission errors or case collisions can interrupt a scan. Avoid live databases, virtual machine disks and folders managed by other sync tools.
 - Closing the window keeps the engine in the tray by default where supported. Use **Quit Elsewhere** to stop it. Pause blocks transfers for that workspace. Unlinking keeps existing files.

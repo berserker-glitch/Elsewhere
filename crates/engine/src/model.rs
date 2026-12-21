@@ -108,6 +108,8 @@ impl Offer {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct Workspace {
     pub offer: Offer,
+    #[serde(default)]
+    pub remote_folders: BTreeMap<String, String>,
     pub root: PathBuf,
     pub marker: String,
     pub paused: bool,

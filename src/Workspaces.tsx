@@ -6,9 +6,7 @@ import {
   Bell,
   BellRing,
   ChevronRight,
-  Copy,
   FileSliders,
-  FolderOpen,
   FolderPlus,
   History,
   Link2,
@@ -18,21 +16,23 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Server,
   Unlink,
   UserRoundPlus,
   type Icon,
 } from './icons'
 import { Computer, Hint, Status, useApp } from './ui'
-import { platform, quantity, size, type Workspace } from './api'
+import { quantity, size, type Workspace } from './api'
 import { FolderArt } from './artwork'
 import { Key } from './Commands'
+import { FolderMap } from './Folders'
 import { Timeline } from './Pages'
 
 function Setup() {
   const { open, data } = useApp()
   const linked = data.devices.filter((d) => d.paired)
   type Start = {
-    type: 'link' | 'paste' | 'create'
+    type: 'link' | 'paste' | 'create' | 'linkServer'
     name: string
     detail: string
     Icon: Icon
@@ -41,14 +41,14 @@ function Setup() {
   const link: Start = {
     type: 'link',
     name: 'Link a computer',
-    detail: 'Create a private code to use on your other computer.',
+    detail: 'Get a code here, then enter it on your other computer.',
     Icon: Link2,
     keys: 'Ctrl L',
   }
   const paste: Start = {
     type: 'paste',
     name: 'Enter a code',
-    detail: 'Use a link code you already have.',
+    detail: 'Use a code from another computer or accept a server link.',
     Icon: Paste,
   }
   const create: Start = {
@@ -60,7 +60,13 @@ function Setup() {
     Icon: FolderPlus,
     keys: 'Ctrl N',
   }
-  const actions = linked.length ? [create, link, paste] : [link, paste, create]
+  const server: Start = {
+    type: 'linkServer',
+    name: 'Link a server',
+    detail: 'Connect a VPS or home server using its terminal.',
+    Icon: Server,
+  }
+  const actions = linked.length ? [create, link, server, paste] : [link, paste, server, create]
   return (
     <section className="setup">
       <div className="intro">
@@ -69,8 +75,8 @@ function Setup() {
           <p>
             {linked.length
               ? quantity(linked.length, 'computer') +
-                ' linked. Choose a folder here, then pick its match on each computer.'
-              : 'Link your computers and choose one folder on each. Changes sync both ways.'}
+                ' linked. A workspace keeps one folder on each device in sync.'
+              : 'First link a computer or server. Then choose one folder on each device.'}
           </p>
         </div>
         <div className="illustration">
@@ -103,14 +109,14 @@ function Setup() {
 }
 
 export function Workspaces() {
-  const { data, open, act, selected, go } = useApp()
+  const { data, open, act, selected } = useApp()
   const { workspaces, invitations } = data
   const [search, filter] = useState('')
   const ws = workspaces.find((w) => w.id === selected)
   if (ws) return <WorkspaceDetails ws={ws} />
   if (!workspaces.length && !invitations.length) return <Setup />
   const visible = workspaces.filter((w) =>
-    [w.name, w.path, ...w.members.map((m) => m.name)]
+    [w.name, w.path, ...w.members.flatMap((m) => [m.name, m.folder])]
       .join(' ')
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
@@ -143,7 +149,10 @@ export function Workspaces() {
           <FolderArt small />
           <div className="grow">
             <strong>{inv.name}</strong>
-            <p>{inv.members.find((d) => d.id === inv.owner)?.name} invited you to sync this workspace.</p>
+            <p>
+              {inv.members.find((d) => d.id === inv.owner)?.name} invited you. Choose a folder here to accept
+              and sync both ways.
+            </p>
           </div>
           <button className="text" onClick={() => act({ type: 'dismiss', id: inv.id })}>
             Decline
@@ -154,7 +163,7 @@ export function Workspaces() {
         </div>
       ))}
       {visible.length > 0 ? (
-        <section className="workspace-list group">
+        <section className="workspace-list">
           {visible.map((w) => (
             <WorkspaceRow key={w.id} ws={w} />
           ))}
@@ -165,18 +174,6 @@ export function Workspaces() {
             No workspaces match “{search}”<button onClick={() => filter('')}>Clear filter</button>
           </div>
         )
-      )}
-      {!!data.activity.length && !search && workspaces.length <= 4 && (
-        <>
-          <div className="section-label">
-            Recent activity
-            <button className="text" onClick={() => go('activity')}>
-              View all
-              <ChevronRight />
-            </button>
-          </div>
-          <Timeline events={data.activity.slice(0, 4)} />
-        </>
       )}
     </>
   )
@@ -248,80 +245,92 @@ function Progress({ ws, all = false }: { ws: Workspace; all?: boolean }) {
   )
 }
 
-function PauseButton({ ws, icon = false }: { ws: Workspace; icon?: boolean }) {
+function PauseButton({ ws }: { ws: Workspace }) {
   const { act } = useApp()
   const label = ws.paused ? 'Resume' : 'Pause'
   if (ws.revoked) return null
   return (
     <button
-      className={icon ? 'icon' : ''}
       title={label + ' syncing'}
       aria-label={label}
       onClick={() => act({ type: 'pause', id: ws.id, paused: !ws.paused })}
     >
       {ws.paused ? <Play weight="fill" /> : <Pause weight="fill" />}
-      {!icon && label}
+      {label}
     </button>
   )
 }
 
-function WorkspaceRow({ ws }: { ws: Workspace }) {
-  const { act, go } = useApp()
-  const { id } = ws
-  const current = ws.members.filter((m) => m.state === 'synced').length
-  const peerSummary =
-    ws.members.length === 1
-      ? ws.members[0].name
-      : ws.paused || ws.revoked
-        ? quantity(ws.members.length + 1, 'computer')
-        : ws.members.length
-          ? current === ws.members.length
-            ? quantity(ws.members.length, 'other computer')
-            : current + ' of ' + ws.members.length + ' up to date'
-          : 'No other computers'
-  return (
-    <div className={'workspace ' + ws.state}>
-      <div className="workspace-main">
-        <button
-          className="workspace-toggle"
-          aria-label={'Details for ' + ws.name}
-          onClick={() => go('workspaces', id)}
-        >
-          <FolderArt small />
-          <span className="grow">
-            <strong title={ws.name}>{ws.name}</strong>
-            <small title={ws.path}>
-              {quantity(ws.files, 'file')} · {size(ws.bytes)}
-            </small>
-          </span>
-          <span className="row-summary">
-            <Status value={ws.state} />
-            <small title={ws.members.map((m) => m.name).join(', ')}>{peerSummary}</small>
-          </span>
-        </button>
-        <div className="row-actions">
-          <button
-            className="icon"
-            aria-label={'Open ' + ws.name + ' folder'}
-            title={ws.path}
-            onClick={() => act({ type: 'folder', id, recovery: false })}
-          >
-            <FolderOpen />
-          </button>
-          <PauseButton ws={ws} icon />
-          <button
-            className="icon"
-            aria-label={'Manage ' + ws.name}
-            title="Workspace details"
-            onClick={() => go('workspaces', id)}
-          >
-            <ChevronRight />
-          </button>
+function NextStep({ ws, detail = false }: { ws: Workspace; detail?: boolean }) {
+  const { data, open, go } = useApp()
+  if (ws.revoked || ws.paused || ws.problem || ws.review || ws.deletions) return null
+  const owner = ws.owner === data.device.id
+  const offline = ws.members.find((m) => m.state === 'offline')
+  const paired = data.devices.some((d) => d.paired)
+  if (owner && !ws.members.length)
+    return (
+      <div className="next-step">
+        <Link2 size={20} />
+        <div className="grow">
+          <strong>This folder is only on this computer</strong>
+          <p>
+            {paired
+              ? 'Select a linked computer or server to share this folder.'
+              : 'Connect another device before sharing this folder.'}
+          </p>
         </div>
+        <button
+          className="primary"
+          onClick={() => open(paired ? { type: 'members', id: ws.id } : { type: 'link' })}
+        >
+          {paired ? 'Add devices' : 'Link a device'}
+          <ArrowRight />
+        </button>
+      </div>
+    )
+  if (!detail || !offline) return null
+  return (
+    <div className="next-step">
+      <Computer os={offline.os} size={20} />
+      <div className="grow">
+        <strong>{offline.name} is offline</strong>
+        <p>
+          {offline.os === 'server'
+            ? 'Check the server is running and its UDP port is reachable. Sync resumes when it reconnects.'
+            : 'Open Elsewhere there. On different networks, enable Internet discovery and relays on both computers and restart both apps.'}
+        </p>
+      </div>
+      <button onClick={() => (offline.os === 'server' ? open({ type: 'guide' }) : go('settings'))}>
+        {offline.os === 'server' ? 'Get help' : 'Settings'}
+      </button>
+    </div>
+  )
+}
+
+function WorkspaceRow({ ws }: { ws: Workspace }) {
+  const { go } = useApp()
+  return (
+    <article className={'workspace ' + ws.state}>
+      <div className="workspace-main">
+        <FolderArt small />
+        <div className="grow">
+          <strong title={ws.name}>{ws.name}</strong>
+          <small>
+            {quantity(ws.files, 'file')} · {size(ws.bytes)}
+          </small>
+        </div>
+        {ws.state !== 'invited' && <Status value={ws.state} />}
+        {ws.paused && <PauseButton ws={ws} />}
+        <button aria-label={'Details for ' + ws.name} onClick={() => go('workspaces', ws.id)}>
+          Details
+          <ChevronRight />
+        </button>
       </div>
       <Issues ws={ws} />
+      <NextStep ws={ws} />
       <Progress ws={ws} />
-    </div>
+      <FolderMap ws={ws} />
+    </article>
   )
 }
 
@@ -341,27 +350,20 @@ function WorkspaceDetails({ ws }: { ws: Workspace }) {
           <Status value={ws.state} />
         </div>
         <PauseButton ws={ws} />
-        <button className="primary" onClick={() => act({ type: 'folder', id, recovery: false })}>
-          <FolderOpen />
-          Open folder
-        </button>
+        {owner && !ws.revoked && (
+          <button
+            className={ws.state === 'invited' ? '' : 'primary'}
+            onClick={() => open(paired ? { type: 'members', id } : { type: 'link' })}
+          >
+            <UserRoundPlus />
+            {paired ? 'Manage computers' : 'Link a computer'}
+          </button>
+        )}
       </header>
       <Issues ws={ws} />
+      <NextStep ws={ws} detail />
       <Progress ws={ws} all />
       <div className="local-folder">
-        <div>
-          <code title={ws.path}>
-            <bdi>{ws.path}</bdi>
-          </code>
-          <button
-            className="icon"
-            aria-label="Copy folder path"
-            title="Copy folder path"
-            onClick={() => act({ type: 'copyPath', id }, 'Folder path copied')}
-          >
-            <Copy />
-          </button>
-        </div>
         <p>
           {quantity(ws.files, 'file')}
           <i />
@@ -381,68 +383,42 @@ function WorkspaceDetails({ ws }: { ws: Workspace }) {
           )}
         </p>
       </div>
-      <div className="section-label">
-        Computers <span>{ws.members.length + 1}</span>
-        {owner && (
-          <button className="text" onClick={() => open(paired ? { type: 'members', id } : { type: 'link' })}>
-            <UserRoundPlus />
-            {paired ? 'Manage computers' : 'Link a computer'}
-          </button>
-        )}
-      </div>
-      <section className="group members">
-        <div className="member">
-          <span className="member-icon">
-            <Computer os={data.device.os} size={17} />
-          </span>
-          <strong title={data.device.name}>{data.device.name}</strong>
-          <span className="os-name">{platform(data.device.os)}</span>
-          <small>This computer</small>
-        </div>
-        {ws.members.map((m) => (
-          <div className="member" key={m.id}>
-            <span className="member-icon">
-              <Computer os={m.os} size={17} />
-            </span>
-            <strong title={m.name}>{m.name}</strong>
-            <span className="os-name">{platform(m.os)}</span>
-            {owner && m.os === 'server' && !ws.revoked && (
-              <button className="text" onClick={() => open({ type: 'server', id, peer: m.id })}>
-                <FolderOpen />
-                {m.state === 'invited' ? 'Set up folder' : 'Server folder'}
-              </button>
-            )}
-            <Status value={m.state} />
-          </div>
-        ))}
+      <section className="group">
+        <FolderMap ws={ws} />
       </section>
-      {owner && !ws.members.length && <p className="micro">Add a computer to start syncing this folder.</p>}
-      <div className="tools ws-tools">
-        {ws.members.length > 0 && !ws.revoked && (
-          <button disabled={ws.paused} onClick={() => open({ type: 'destination', id })}>
-            {chosen ? <BellRing /> : <Bell />}
-            <span>{chosen ? 'Alert for ' + chosen.name : 'Notify when ready'}</span>
+      <details className="more-tools">
+        <summary>Sync options and recovery</summary>
+        <div className="tools ws-tools">
+          {ws.members.length > 0 && !ws.revoked && (
+            <button disabled={ws.paused} onClick={() => open({ type: 'destination', id })}>
+              {chosen ? <BellRing /> : <Bell />}
+              <span>{chosen ? 'Alert for ' + chosen.name : 'Notify when ready'}</span>
+            </button>
+          )}
+          <button disabled={ws.paused || ws.revoked} onClick={() => open({ type: 'rules', id })}>
+            <FileSliders />
+            Ignore rules
           </button>
-        )}
-        <button disabled={ws.paused || ws.revoked} onClick={() => open({ type: 'rules', id })}>
-          <FileSliders />
-          Ignore rules
-        </button>
-        <button
-          onClick={() => act({ type: 'folder', id, recovery: true })}
-          title="Open saved copies of replaced or deleted files"
-        >
-          <History />
-          Recovery
-        </button>
-        <button
-          disabled={ws.paused || ws.revoked || ws.scanning}
-          onClick={() => act({ type: 'rescan', id }, 'Checking folder…')}
-        >
-          <RefreshCw />
-          Rescan
-        </button>
-      </div>
+          <button
+            onClick={() => act({ type: 'folder', id, recovery: true })}
+            title="Open saved copies of replaced or deleted files"
+          >
+            <History />
+            Recovery
+          </button>
+          <button
+            disabled={ws.paused || ws.revoked || ws.scanning}
+            onClick={() => act({ type: 'rescan', id }, 'Checking folder…')}
+          >
+            <RefreshCw />
+            Rescan
+          </button>
+        </div>
+        <p className="micro">
+          Ignore rules skip files on every device. Recovery opens saved copies on this computer. Rescan checks
+          for changes now.
+        </p>
+      </details>
       {!!activity.length && (
         <>
           <div className="section-label">

@@ -45,6 +45,62 @@ dialog p {
 dialog b {
   font-weight: 535;
 }
+.guide {
+  display: grid;
+  gap: 17px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.guide li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 34px;
+}
+.guide li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  color: var(--green);
+  background: #95e49414;
+  font-size: 12px;
+  font-weight: 590;
+}
+.guide p,
+dialog details p {
+  margin-top: 5px;
+  line-height: 1.55;
+  font-size: 12.5px;
+}
+.terminal-command,
+.merge-command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #101114;
+  color: var(--green);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.guide .terminal-command,
+.merge-command {
+  margin-top: 9px;
+}
+.terminal-command code,
+.merge-command {
+  user-select: all;
+  font-size: 12px;
+}
 dialog .row {
   gap: 11px;
 }
