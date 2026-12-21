@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "elsewhere"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -1250,7 +1250,7 @@ dependencies = [
 
 [[package]]
 name = "elsewhere-engine"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "elsewhere-server"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "elsewhere-engine",
