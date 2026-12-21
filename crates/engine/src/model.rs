@@ -114,14 +114,16 @@ pub enum Power {
 pub struct Settings {
     pub name: String,
     pub relays: bool,
-    #[serde(default = "startup_default")]
+    #[serde(default = "enabled_by_default")]
     pub start_at_login: bool,
+    #[serde(default = "enabled_by_default")]
+    pub auto_update: bool,
     pub tray: bool,
     pub notifications: bool,
     pub power: Power,
 }
 
-fn startup_default() -> bool {
+fn enabled_by_default() -> bool {
     true
 }
 
@@ -130,11 +132,14 @@ fn login_defaults_on_for_existing_profiles_and_remembers_opt_out() {
     let mut settings = serde_json::to_value(Settings::default()).unwrap();
     assert_eq!(settings["startAtLogin"], true);
     settings.as_object_mut().unwrap().remove("startAtLogin");
+    settings.as_object_mut().unwrap().remove("autoUpdate");
     settings["tray"] = false.into();
     let mut upgraded: Settings = serde_json::from_value(settings).unwrap();
     assert!(upgraded.start_at_login);
+    assert!(upgraded.auto_update);
     assert!(!upgraded.tray);
     upgraded.start_at_login = false;
+    upgraded.auto_update = false;
     let saved = serde_json::to_string(&upgraded).unwrap();
     assert_eq!(serde_json::from_str::<Settings>(&saved).unwrap(), upgraded);
 }
@@ -149,7 +154,8 @@ impl Default for Settings {
         Self {
             name,
             relays: false,
-            start_at_login: startup_default(),
+            start_at_login: enabled_by_default(),
+            auto_update: enabled_by_default(),
             tray: true,
             notifications: true,
             power: Power::Balanced,

@@ -130,7 +130,13 @@ pub fn install(app: &tauri::App, node: Node) {
     }
     let info = tray(app).ok();
     let from_login = std::env::args_os().any(|arg| arg == crate::startup::ARG);
-    if !from_login || !node.settings().tray || info.is_none() {
+    let updated = crate::updates::resume_in_background(app.handle());
+    if updated && (!node.settings().tray || info.is_none()) {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.minimize();
+            let _ = window.show();
+        }
+    } else if (!from_login && !updated) || !node.settings().tray || info.is_none() {
         show(app.handle());
     }
     if let Some(window) = app.get_webview_window("main")

@@ -159,6 +159,19 @@ impl Node {
         Ok(node)
     }
 
+    /// Avoid a restart while pairing, scanning or exchanging files.
+    pub fn idle_for_update(&self) -> bool {
+        let links = self.0.links.lock();
+        if links.incoming.is_some() || links.outgoing.is_some() {
+            return false;
+        }
+        drop(links);
+        self.0.spaces.read().values().all(|space| {
+            let state = space.state.lock();
+            !state.scanning && state.jobs == 0 && state.transfers.is_empty()
+        })
+    }
+
     pub async fn shutdown(&self) {
         self.0.stop.cancel();
         self.0.tasks.close();

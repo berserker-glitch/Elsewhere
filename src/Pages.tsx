@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { getVersion } from '@tauri-apps/api/app'
+import { listen } from '@tauri-apps/api/event'
 import {
   ArrowDownToLine,
   Check,
@@ -301,11 +303,19 @@ function Switch({
     </label>
   )
 }
-export function SettingsPage() {
+export function SettingsPage({ onEditing }: { onEditing: (dirty: boolean) => void }) {
   const { data, act, toast } = useApp()
   const [draft, edit] = useState<Settings>(data.settings)
   const [pending, busy] = useState(false)
   const [startupWarning, setStartupWarning] = useState<string | null>(null)
+  const [version, setVersion] = useState('')
+  const [updateStatus, setUpdateStatus] = useState('')
+  useEffect(() => {
+    void getVersion().then(setVersion)
+    const sub = listen<string>('update-status', (e) => setUpdateStatus(e.payload))
+    void api.updateStatus().then(setUpdateStatus)
+    return () => { void sub.then((off) => off()) }
+  }, [])
   useEffect(() => {
     let active = true
     const check = () => {
@@ -328,6 +338,10 @@ export function SettingsPage() {
     }
   }, [data.settings.startAtLogin])
   const dirty = JSON.stringify(data.settings) !== JSON.stringify(draft)
+  useEffect(() => {
+    onEditing(dirty || pending)
+    return () => onEditing(false)
+  }, [dirty, pending, onEditing])
   const submit = async () => {
     busy(true)
     const settings = { ...draft, name: draft.name.trim() }
@@ -413,6 +427,12 @@ export function SettingsPage() {
           toggle={() => edit({ ...draft, startAtLogin: !draft.startAtLogin })}
         />
         <Switch
+          name="Automatic updates"
+          detail="Check GitHub for signed releases. Install and restart silently when minimized or in the tray and sync is idle."
+          on={draft.autoUpdate}
+          toggle={() => edit({ ...draft, autoUpdate: !draft.autoUpdate })}
+        />
+        <Switch
           name="Desktop notifications"
           detail="Get link requests, warnings and alerts you request."
           on={draft.notifications}
@@ -428,7 +448,9 @@ export function SettingsPage() {
       {data.settings.startAtLogin && draft.startAtLogin && startupWarning && (
         <Hint kind="warn">{startupWarning}</Hint>
       )}
-      <div className="about">Elsewhere 0.1.1 · Desktop preview</div>
+      <div className="about" role="status">
+        Elsewhere {version} · {data.settings.autoUpdate ? updateStatus : 'Automatic updates are off'}
+      </div>
     </>
   )
 }

@@ -32,6 +32,7 @@ impl Computer {
         let request = other.node.link(&code);
         let accept = async {
             let pending = wait_state(&self.node, |s| s.incoming.is_some()).await?;
+            assert!(!self.node.idle_for_update());
             let challenge = pending.incoming.unwrap();
             assert_eq!(challenge.id, other.node.id());
             assert_eq!(

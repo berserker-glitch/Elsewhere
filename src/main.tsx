@@ -182,6 +182,10 @@ function App() {
   const current = data?.workspaces.find((w) => w.id === id)
   const selected = page === 'workspaces' ? (current?.id ?? null) : null
   const [panel, open] = useState<Panel | null>(null)
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    if (isTauri()) void api.updateGuard(Boolean(panel) || editing)
+  }, [panel, editing])
   const [dismissed, setDismissed] = useState('')
   const linkRequest =
     data?.incoming && data.incoming.check !== dismissed && (!panel || panel.type === 'link')
@@ -357,7 +361,7 @@ function App() {
               {page === 'workspaces' && <Workspaces />}
               {page === 'computers' && <Computers onReview={() => setDismissed('')} />}
               {page === 'activity' && <ActivityPage workspace={current?.id ?? ''} />}
-              {page === 'settings' && <SettingsPage />}
+              {page === 'settings' && <SettingsPage onEditing={setEditing} />}
             </div>
           </main>
           <footer>

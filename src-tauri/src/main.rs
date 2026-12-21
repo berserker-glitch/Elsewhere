@@ -3,6 +3,7 @@
 mod commands;
 mod desktop;
 mod startup;
+mod updates;
 
 use elsewhere_engine::Node;
 use tauri::Manager;
@@ -24,6 +25,8 @@ fn main() {
             .build(),
     );
     let app = builder
+        .manage(updates::Updates::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             let path = profile.unwrap_or(app.path().app_local_data_dir()?);
@@ -41,10 +44,13 @@ fn main() {
                     eprintln!("{error:#}");
                 }
             }
-            desktop::install(app, node);
+            desktop::install(app, node.clone());
+            updates::start(app.handle().clone(), node);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            updates::update_guard,
+            updates::update_status,
             startup::startup_warning,
             commands::snapshot,
             commands::action,

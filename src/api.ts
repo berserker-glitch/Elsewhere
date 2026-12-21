@@ -4,6 +4,7 @@ export interface Settings {
   name: string
   relays: boolean
   startAtLogin: boolean
+  autoUpdate: boolean
   tray: boolean
   notifications: boolean
   power: 'balanced' | 'saver' | 'fast'
@@ -114,6 +115,8 @@ export type Action =
   | { type: 'cancelInvite' | 'clearActivity' }
 
 export const api = {
+  updateStatus: () => invoke<string>('update_status'),
+  updateGuard: (busy: boolean) => invoke<void>('update_guard', { busy }),
   startupWarning: () => invoke<string | null>('startup_warning'),
   snapshot: () => invoke<Snapshot>('snapshot'),
   action: (action: Action) => invoke<void>('action', { action }),
