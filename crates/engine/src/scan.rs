@@ -162,13 +162,13 @@ impl Local {
             if batch.is_empty() {
                 break;
             }
-            for old in batch {
+            let mut hide = Vec::new();
+            for (old, hidden) in batch {
                 last = old.seq;
                 let p = &old.entry.path;
-                let hidden = self.db.is_hidden(&self.id, p)?;
                 if rules.excluded(p, old.entry.kind == Kind::Directory) {
                     if !hidden {
-                        self.db.put(&self.id, &old.entry, old.modified, true)?;
+                        hide.push(old.seq);
                     }
                 } else if hidden {
                     self.db.forget_hidden(&self.id, p)?;
@@ -177,6 +177,7 @@ impl Local {
                     self.db.mark_seen(&self.id, p)?;
                 }
             }
+            self.db.hide_batch(&self.id, &hide)?;
         }
         self.db.remember_git_filters(&self.id, rules.git_digest())?;
         let pending = self.db.removal_summary(&self.id)?;

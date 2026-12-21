@@ -297,15 +297,38 @@ impl Db {
         Ok(review)
     }
 
-    pub fn unseen(&self, space: &str, after: i64, limit: usize) -> Result<Vec<Indexed>> {
+    pub fn unseen(&self, space: &str, after: i64, limit: usize) -> Result<Vec<(Indexed, bool)>> {
         let conn = self.0.lock();
         let mut st = conn.prepare_cached(
-            "SELECT f.json,f.modified,f.seq FROM unseen u
+            "SELECT f.json,f.modified,f.seq,f.hidden FROM unseen u
             JOIN files f ON f.seq=u.seq WHERE u.space=? AND u.seq>? ORDER BY u.seq LIMIT ?",
         )?;
         Ok(st
-            .query_map(params![space, after, limit], row)?
+            .query_map(params![space, after, limit], |r| Ok((row(r)?, r.get(3)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    // A newly ignored dependency tree may already have thousands of indexed
+    // paths. Retire one bounded page per transaction, retaining their clocks
+    // and using the same replacement triggers as put() to update totals.
+    pub fn hide_batch(&self, space: &str, sequences: &[i64]) -> Result<()> {
+        if sequences.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.0.lock();
+        let tx = conn.transaction()?;
+        {
+            let mut hide = tx.prepare_cached(
+                "INSERT OR REPLACE INTO files(space,path,folded,json,modified,lane,size,hash,live,hidden)
+                 SELECT space,path,folded,json,modified,lane,size,hash,live,1 FROM files
+                 WHERE space=? AND seq=? AND hidden=0"
+            )?;
+            for seq in sequences {
+                hide.execute(params![space, seq])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn forget(&self, space: &str) -> Result<()> {
