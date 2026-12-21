@@ -7,6 +7,7 @@ use cap_std::{
 use ignore::gitignore::{Gitignore, GitignoreBuilder, Glob};
 use serde::Serialize;
 use std::{
+    collections::BTreeMap,
     fs::File,
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
@@ -72,7 +73,7 @@ fn compile_rules(source: &str, text: &str) -> Result<Gitignore> {
     let mut builder = GitignoreBuilder::new("");
     for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
         builder
-            .add_line(None, line)
+            .add_line(Some(source.into()), line)
             .with_context(|| format!("Invalid {source} rule on line {}", i + 1))?;
     }
     Ok(builder.build()?)
@@ -93,6 +94,91 @@ fn matching_rule<'a>(rules: &'a Gitignore, path: &str, directory: bool) -> Optio
 
 pub(crate) fn ignored(rules: &Gitignore, path: &str, directory: bool) -> bool {
     matching_rule(rules, path, directory).is_some_and(|g| !g.is_whitelist())
+}
+
+/// Index matchers by their containing directory. Never consult global Git
+/// configuration or any ancestor of the selected workspace.
+pub(crate) struct Filters {
+    shared: Gitignore,
+    git: BTreeMap<String, (Gitignore, blake3::Hash)>,
+}
+
+impl Filters {
+    pub fn new(text: &str) -> Result<Self> {
+        Ok(Self {
+            shared: filter(text)?,
+            git: BTreeMap::new(),
+        })
+    }
+
+    fn add_git(&mut self, parent: &str, text: &str) -> Result<()> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let source = if parent.is_empty() {
+            ".gitignore".into()
+        } else {
+            format!("{parent}/.gitignore")
+        };
+        let matcher = compile_rules(&source, text)?;
+        if !matcher.is_empty() {
+            self.git
+                .insert(parent.to_owned(), (matcher, blake3::hash(text.as_bytes())));
+        }
+        Ok(())
+    }
+
+    fn git_rule(&self, path: &str, directory: bool) -> Option<&Glob> {
+        if self.git.is_empty() {
+            return None;
+        }
+        for (i, _) in path.rmatch_indices('/') {
+            if let Some((rules, _)) = self.git.get(&path[..i])
+                && let Some(pattern) = rules.matched(&path[i + 1..], directory).inner()
+            {
+                return Some(*pattern);
+            }
+        }
+        self.git
+            .get("")?
+            .0
+            .matched(path, directory)
+            .inner()
+            .copied()
+    }
+
+    // A nested whitelist can override a parent Git pattern but cannot
+    // publish something explicitly excluded by the workspace.
+    fn direct(&self, path: &str, directory: bool) -> Option<&Glob> {
+        if path == ".ignore" {
+            return None;
+        }
+        if let ignore::Match::Ignore(g) = self.shared.matched(path, directory) {
+            return Some(g);
+        }
+        self.git_rule(path, directory).filter(|g| !g.is_whitelist())
+    }
+
+    pub fn excluded(&self, path: &str, directory: bool) -> bool {
+        path.match_indices('/')
+            .any(|(i, _)| self.direct(&path[..i], true).is_some())
+            || self.direct(path, directory).is_some()
+    }
+}
+
+#[test]
+fn nested_filters_are_scoped_and_cannot_reopen_excluded_parents() -> Result<()> {
+    let mut rules = Filters::new("private/\n")?;
+    rules.add_git("", "*.tmp\ncache/\n")?;
+    rules.add_git("app", "/dist/\n!keep.tmp\n!private/\n!cache/keep.tmp\n")?;
+    assert!(rules.excluded("app/dist/file", false));
+    assert!(!rules.excluded("app/nested/dist/file", false));
+    assert!(!rules.excluded("sibling/dist/file", false));
+    assert!(rules.excluded("sibling/keep.tmp", false));
+    assert!(!rules.excluded("app/keep.tmp", false));
+    assert!(rules.excluded("app/cache/keep.tmp", false));
+    assert!(rules.excluded("app/private/file", false));
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
