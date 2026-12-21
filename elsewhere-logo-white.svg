@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1620" height="1620" viewBox="-40 -134 810 810" role="img" aria-label="Centered Elsewhere infinity folder logo on a white rounded square background">
+  <rect x="-40" y="-134" width="810" height="810" rx="72" fill="#fff" />
+  <rect x="-39" y="-133" width="808" height="808" rx="70" fill="none" stroke="#e6e9ef" stroke-width="2" />
+  <defs>
+    <clipPath id="folder">
+      <path d="M100 24H264C310 24 332 61 355 101H625C669 101 705 137 705 181V462C705 506 669 542 625 542H100C56 542 20 506 20 462V104C20 60 56 24 100 24Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#folder)">
+    <path fill-rule="evenodd" fill="#034D36" d="M100 24H264C310 24 332 61 355 101H625C669 101 705 137 705 181V462C705 506 669 542 625 542H100C56 542 20 506 20 462V104C20 60 56 24 100 24ZM42 361C105 267 180 273 288 350C185 443 100 438 42 361ZM453 352C558 260 630 280 685 361C620 445 548 432 453 352Z"/>
+    <path fill="#63C93F" d="M20 0H264V24C310 24 332 61 355 101C390 154 390 197 442 226C541 172 649 171 705 262L730 280V320H705C701 334 694 349 685 361C630 280 558 260 453 352C343 453 258 542 156 542H0V420L20 405C27 387 34 373 42 361C100 438 185 443 288 350L376 272C250 160 100 150 20 270L0 270V0Z"/>
+  </g>
+</svg>
