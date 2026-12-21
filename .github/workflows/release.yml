@@ -54,8 +54,9 @@ jobs:
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: npm ci
       - name: Test sync and desktop logic
-        # Each sync test already runs several independent peers and filesystem watchers.
-        run: cargo test --workspace --locked -- --test-threads=2
+        # Each case runs concurrent peers and watchers. Keep independent
+        # cases from competing for disk I/O during time-sensitive transfers.
+        run: cargo test --workspace --locked -- --test-threads=1
       - name: Build current-user NSIS installer
         if: runner.os == 'Windows'
         shell: bash
