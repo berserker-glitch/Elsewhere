@@ -243,8 +243,22 @@ impl Node {
                 after: at,
                 rules: rules.into(),
             };
-            let Response::Changes(page) = Self::query(conn, &request).await? else {
-                bail!("The source is still indexing changes. Will retry.");
+            // A scan can start after the peer advertised a ready workspace.
+            // Retry that page briefly instead of waiting for the idle heartbeat.
+            let mut delay = 100;
+            let page = loop {
+                match Self::query(conn, &request).await? {
+                    Response::Changes(page) => break page,
+                    Response::Retry if delay <= 800 => {
+                        tokio::time::sleep(Duration::from_millis(delay)).await;
+                        if !local.ready() || local.rules().fingerprint() != rules {
+                            return Ok(());
+                        }
+                        self.authorize(peer, &local.id)?;
+                        delay *= 2;
+                    }
+                    _ => bail!("The source is still indexing changes. Will retry."),
+                }
             };
             ensure!(page.len() <= PAGE, "Page limit exceeded.");
             let mut end = at;

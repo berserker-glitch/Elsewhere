@@ -215,7 +215,12 @@ impl Node {
                 .await?;
                 match changes {
                     Ok(changes) => Response::Changes(changes),
-                    Err(_) => Response::Retry,
+                    Err(error) => {
+                        if cfg!(debug_assertions) && std::env::var_os("ELSEWHERE_TRACE").is_some() {
+                            eprintln!("List changes: {error:#}");
+                        }
+                        Response::Retry
+                    }
                 }
             }
             Request::Fetch {
