@@ -59,6 +59,9 @@ impl Db {
             CREATE TABLE IF NOT EXISTS checkpoints (
                 space TEXT, peer TEXT, lane INTEGER, seq INTEGER NOT NULL, PRIMARY KEY(space,peer,lane)
             );
+            CREATE TABLE IF NOT EXISTS git_filters (
+                space TEXT PRIMARY KEY, digest BLOB NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
                 space TEXT, kind TEXT NOT NULL, message TEXT NOT NULL
@@ -212,6 +215,24 @@ impl Db {
         Ok(())
     }
 
+    /// Incoming pages can contain locally excluded files. Revisit them if
+    /// rules change, even if the edit was made while Elsewhere was closed.
+    pub fn remember_git_filters(&self, space: &str, digest: blake3::Hash) -> Result<()> {
+        let mut conn = self.0.lock();
+        let tx = conn.transaction()?;
+        let changed = tx.execute(
+            "INSERT INTO git_filters(space,digest) VALUES(?,?)
+             ON CONFLICT(space) DO UPDATE SET digest=excluded.digest
+             WHERE digest != excluded.digest",
+            params![space, digest.as_bytes().as_slice()],
+        )?;
+        if changed != 0 {
+            tx.execute("DELETE FROM checkpoints WHERE space=?", [space])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn begin_scan(&self, space: &str) -> Result<()> {
         let mut conn = self.0.lock();
         let tx = conn.transaction()?;
@@ -290,7 +311,7 @@ impl Db {
     pub fn forget(&self, space: &str) -> Result<()> {
         let mut conn = self.0.lock();
         let tx = conn.transaction()?;
-        for table in ["files", "stats", "checkpoints", "unseen"] {
+        for table in ["files", "stats", "checkpoints", "git_filters", "unseen"] {
             tx.execute(&format!("DELETE FROM {table} WHERE space=?"), [space])?;
         }
         tx.commit()?;

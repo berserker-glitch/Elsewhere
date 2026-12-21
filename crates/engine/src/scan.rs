@@ -178,6 +178,7 @@ impl Local {
                 }
             }
         }
+        self.db.remember_git_filters(&self.id, rules.git_digest())?;
         let pending = self.db.removal_summary(&self.id)?;
         let mut state = self.state.lock();
         let was_approved = state.approved.take().as_deref() == Some(&pending.token);

@@ -100,6 +100,18 @@ pub(crate) struct Filters {
 }
 
 impl Filters {
+    /// Include the directory as well as the contents. Moving a rules file
+    /// changes its scope even if the pattern text is identical.
+    pub fn git_digest(&self) -> blake3::Hash {
+        let mut hash = blake3::Hasher::new();
+        for (parent, (_, contents)) in &self.git {
+            hash.update(parent.as_bytes())
+                .update(&[0])
+                .update(contents.as_bytes());
+        }
+        hash.finalize()
+    }
+
     pub fn new(text: &str) -> Result<Self> {
         Ok(Self {
             shared: filter(text)?,
