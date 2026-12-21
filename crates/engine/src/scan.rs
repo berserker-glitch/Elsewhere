@@ -13,7 +13,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::mpsc;
 
@@ -127,16 +127,28 @@ impl Local {
             );
         }
         self.db.begin_scan(&self.id)?;
-        let skipped = root.walk(&rules, |p, m| {
-            ensure!(self.available(), "Workspace paused.");
-            if p != ".ignore" {
-                self.db.mark_seen(&self.id, p)?;
-                if self.observe(root, p, Some(m), false)? {
-                    changes.record("Indexed", p);
+        let mut reported = Instant::now();
+        let skipped = root.walk(
+            &rules,
+            |checked| {
+                ensure!(self.available(), "Workspace paused.");
+                if reported.elapsed() >= Duration::from_secs(1) {
+                    self.state.lock().scan_checked = checked;
+                    self.signals.ui();
+                    reported = Instant::now();
                 }
-            }
-            Ok(())
-        })?;
+                Ok(())
+            },
+            |p, m| {
+                if p != ".ignore" {
+                    self.db.mark_seen(&self.id, p)?;
+                    if self.observe(root, p, Some(m), false)? {
+                        changes.record("Indexed", p);
+                    }
+                }
+                Ok(())
+            },
+        )?;
         // No delete is inferred until traversal has completed and the original
         // root marker is still present. Exclusions never act like deletions.
         root.verify(&self.marker)?;
@@ -254,6 +266,7 @@ impl Local {
             {
                 let mut state = self.state.lock();
                 state.scanning = true;
+                state.scan_checked = 0;
                 state.ready = false;
             }
             self.signals.ui();

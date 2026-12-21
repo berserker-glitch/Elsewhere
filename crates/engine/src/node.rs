@@ -323,7 +323,16 @@ impl Node {
     }
 
     pub fn preview(&self, path: impl AsRef<Path>) -> Result<Preview> {
-        Root::preview(&self.folder(path.as_ref())?)
+        self.preview_with_progress(path, |_| Ok(()))
+    }
+
+    /// Reports inspected entries, including exclusions. Returning an error stops the read-only walk.
+    pub fn preview_with_progress(
+        &self,
+        path: impl AsRef<Path>,
+        progress: impl FnMut(u64) -> Result<()>,
+    ) -> Result<Preview> {
+        Root::preview(&self.folder(path.as_ref())?, progress)
     }
 
     fn members(&self, ids: &[String]) -> Result<BTreeMap<String, Device>> {

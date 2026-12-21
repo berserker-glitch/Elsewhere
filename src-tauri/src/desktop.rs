@@ -13,6 +13,7 @@ pub fn show(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
         let _ = window.emit("updated", ());
+        crate::updates::request(app);
     }
 }
 
@@ -139,12 +140,18 @@ pub fn install(app: &tauri::App, node: Node) {
     } else if (!from_login && !updated) || !node.settings().tray || info.is_none() {
         show(app.handle());
     }
-    if let Some(window) = app.get_webview_window("main")
-        && info.is_some()
-    {
+    if let Some(window) = app.get_webview_window("main") {
         let app = app.handle().clone();
+        let has_tray = info.is_some();
         window.on_window_event(move |event| {
+            if let tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_) = event
+                && let Some(win) = app.get_webview_window("main")
+                && let Ok(minimized) = win.is_minimized()
+            {
+                crate::updates::window_state(&app, minimized);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && has_tray
                 && app.state::<Node>().settings().tray
                 && let Some(win) = app.get_webview_window("main")
                 && win.hide().is_ok()

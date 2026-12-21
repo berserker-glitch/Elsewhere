@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 
 export interface Settings {
   name: string
@@ -75,6 +75,7 @@ export interface Workspace extends SkipSummary {
   paused: boolean
   revoked: boolean
   scanning: boolean
+  scanChecked: number
   files: number
   bytes: number
   members: Member[]
@@ -131,7 +132,13 @@ export const api = {
   serverFolder: (peer: string, id: string, create: string | null = null) =>
     invoke<ServerFolder>('server_folder', { peer, id, create }),
   choose: () => invoke<string | null>('pick_folder'),
-  preview: (path: string) => invoke<Preview>('preview_folder', { path }),
+  preview: (path: string, report: (checked: number) => void) => {
+    const progress = new Channel<number>(report)
+    return {
+      result: invoke<Preview>('preview_folder', { path, progress }),
+      stop: () => invoke<void>('stop_preview', { id: progress.id }),
+    }
+  },
   testRules: (text: string, path: string) => invoke<RuleMatch>('test_rules', { text, path }),
   copy: (code: string) => invoke<void>('copy_code', { code }),
   restart: () => invoke<void>('restart'),

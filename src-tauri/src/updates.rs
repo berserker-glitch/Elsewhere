@@ -13,14 +13,24 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 use tokio::time::sleep;
 
-const INTERVAL: Duration = Duration::from_secs(4 * 3600);
-const RETRY: Duration = Duration::from_secs(15 * 60);
 const POLL: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub struct Updates {
     editing: AtomicBool,
+    running: AtomicBool,
+    minimized: AtomicBool,
     status: Mutex<String>,
+}
+
+impl Updates {
+    fn restored(&self, minimized: bool) -> bool {
+        self.minimized.swap(minimized, Ordering::Relaxed) && !minimized
+    }
+
+    fn begin(&self) -> bool {
+        !self.running.swap(true, Ordering::AcqRel)
+    }
 }
 
 #[tauri::command]
@@ -160,40 +170,65 @@ async fn check(app: &AppHandle, node: &Node) -> Result<()> {
     Ok(())
 }
 
-pub fn start(app: AppHandle, node: Node) {
-    if !enabled_build(&app) {
-        report(&app, "Updates unavailable for this build or test profile");
+pub fn window_state(app: &AppHandle, minimized: bool) {
+    if app.state::<Updates>().restored(minimized) {
+        request(app);
+    }
+}
+
+// Launch, tray and restore events can overlap. Keep a single check, download
+// or verified installer waiting for idle sync, even across repeated opens.
+pub fn request(app: &AppHandle) {
+    if !enabled_build(app) {
+        report(app, "Updates unavailable for this build or test profile");
         return;
     }
-    report(&app, "Checks automatically every four hours");
+    let Some(node) = app.try_state::<Node>() else {
+        return;
+    };
+    if !node.settings().auto_update {
+        report(app, "Automatic updates are off");
+        return;
+    }
+    if !app.state::<Updates>().begin() {
+        return;
+    }
+    let node = node.inner().clone();
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        sleep(POLL).await;
-        loop {
-            if !node.settings().auto_update {
-                report(&app, "Automatic updates are off");
-                let mut changes = node.updates();
-                while !node.settings().auto_update {
-                    if changes.changed().await.is_err() {
-                        return;
-                    }
-                }
-            }
-            let delay = match check(&app, &node).await {
-                Ok(()) => INTERVAL,
-                Err(error) => {
-                    eprintln!("Update failed: {error:#}");
-                    report(&app, "Update unavailable. Will retry automatically.");
-                    RETRY
-                }
-            };
-            sleep(delay).await;
+        if let Err(error) = check(&app, &node).await {
+            eprintln!("Update failed: {error:#}");
+            report(
+                &app,
+                "Couldn’t check for updates. Reopen Elsewhere to retry.",
+            );
         }
+        app.state::<Updates>()
+            .running
+            .store(false, Ordering::Release);
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_restore_checks_once_without_polling_or_duplicate_downloads() {
+        let updates = Updates::default();
+        assert!(!updates.restored(false));
+        assert!(updates.begin());
+        assert!(!updates.begin());
+        for _ in 0..3 {
+            updates.running.store(false, Ordering::Release);
+            assert!(!updates.restored(true));
+            assert!(!updates.restored(true));
+            assert!(updates.restored(false));
+            assert!(updates.begin());
+            assert!(!updates.restored(false));
+            assert!(!updates.begin());
+        }
+    }
 
     #[test]
     fn release_urls_are_bound_to_the_version_and_repository() {

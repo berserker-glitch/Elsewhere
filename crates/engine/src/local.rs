@@ -84,6 +84,7 @@ pub struct Transfer {
 pub(crate) struct Status {
     pub ready: bool,
     pub scanning: bool,
+    pub scan_checked: u64,
     pub fault: Option<String>,
     pub warning: Option<String>,
     pub skipped: disk::Skipped,

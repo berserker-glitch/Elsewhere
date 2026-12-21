@@ -416,6 +416,35 @@ fn rule_tester_matches_the_sync_filter() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stopping_preview_preserves_the_folder_and_allows_retry() -> Result<()> {
+    let a = Computer::new("Desk").await?;
+    let root = a.folder("Review")?;
+    fs::write(root.join(".ignore"), b"*.tmp\n")?;
+    for n in 0..12 {
+        fs::write(root.join(format!("{n}.tmp")), b"ignored")?;
+    }
+    let mut checked = 0;
+    let stopped = a.node.preview_with_progress(&root, |count| {
+        checked = count;
+        anyhow::ensure!(count < 5, "Stopped");
+        Ok(())
+    });
+    assert_eq!(stopped.unwrap_err().to_string(), "Stopped");
+    assert_eq!(checked, 5);
+    assert!(!root.join(".elsewhere").exists());
+    assert!(a.node.snapshot()?.workspaces.is_empty());
+    let preview = a.node.preview_with_progress(&root, |count| {
+        checked = count;
+        Ok(())
+    })?;
+    assert_eq!(checked, 13);
+    assert_eq!(preview.skipped, 12);
+    assert_eq!(preview.files, 1);
+    a.node.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn preview_and_index_agree_and_limit_skipped_samples() -> Result<()> {
     let a = Computer::new("Desk").await?;
     let root = a.folder("Studio")?;

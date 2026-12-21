@@ -75,11 +75,13 @@ export function Dialog({
   children,
   close,
   wide = false,
+  dismissOutside = true,
 }: {
   title: string
   children: ReactNode
   close?: () => void
   wide?: boolean
+  dismissOutside?: boolean
 }) {
   const { open } = useApp()
   const ref = useRef<HTMLDialogElement>(null)
@@ -120,7 +122,7 @@ export function Dialog({
         dismiss()
       }}
       onMouseDown={(e) => {
-        if (e.target === ref.current) {
+        if (dismissOutside && e.target === ref.current) {
           const r = ref.current!.getBoundingClientRect()
           if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
             dismiss()

@@ -71,6 +71,7 @@ pub struct WorkspaceView {
     pub paused: bool,
     pub revoked: bool,
     pub scanning: bool,
+    pub scan_checked: u64,
     pub files: u64,
     pub bytes: u64,
     pub skipped: u64,
@@ -221,6 +222,11 @@ impl Node {
             paused: w.paused,
             revoked: w.revoked,
             scanning: state.scanning,
+            scan_checked: if state.scanning {
+                state.scan_checked
+            } else {
+                0
+            },
             files: total.count,
             bytes: total.bytes,
             skipped: state.skipped.count,

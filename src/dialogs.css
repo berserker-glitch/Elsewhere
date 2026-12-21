@@ -42,6 +42,13 @@ dialog[open] > .dialog-title {
 dialog p {
   color: #b1b2bb;
 }
+.scan-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
 dialog b {
   font-weight: 535;
 }

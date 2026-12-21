@@ -12,7 +12,7 @@ Download the latest [stable release](https://github.com/berserker-glitch/Elsewhe
 
 Versions before 0.2.0 require a one-time manual upgrade. Quit the old app first. Devices, workspaces and preferences are kept in your local profile.
 
-**Settings → Desktop → Automatic updates** is enabled by default. Elsewhere contacts GitHub for stable releases 30 seconds after launch and every four hours, independently of peer discovery. It retries failed checks after 15 minutes. Updates are verified against the bundled public key and signed version. Leave Elsewhere minimized or in the tray with dialogs closed and settings saved. It waits for idle sync before installing and restarting in the background. Debug builds and test profiles skip update checks.
+**Settings → Desktop → Automatic updates** is enabled by default. Elsewhere checks GitHub for stable releases at launch, when you reopen or restore the window, and when you turn updates back on. Reopening during a check, download, or pending installation keeps the current update in progress. If a check fails, reopen the window to retry. Updates are verified against the bundled public key and signed version. Leave Elsewhere minimized or in the tray with dialogs closed and settings saved. It waits for idle sync before installing and restarting in the background. Debug builds and test profiles skip update checks.
 
 ## Try the Windows preview
 

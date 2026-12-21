@@ -26,6 +26,7 @@ fn main() {
     );
     let app = builder
         .manage(updates::Updates::default())
+        .manage(commands::PreviewScan::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
@@ -45,7 +46,7 @@ fn main() {
                 }
             }
             desktop::install(app, node.clone());
-            updates::start(app.handle().clone(), node);
+            updates::request(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -59,6 +60,7 @@ fn main() {
             commands::invitation,
             commands::pick_folder,
             commands::preview_folder,
+            commands::stop_preview,
             commands::test_rules,
             commands::copy_code,
             commands::restart
@@ -66,6 +68,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Unable to start Elsewhere");
     app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            desktop::show(app);
+        }
         if let tauri::RunEvent::Exit = event {
             let node = app.state::<Node>();
             tauri::async_runtime::block_on(async {

@@ -307,6 +307,15 @@ function NextStep({ ws, detail = false }: { ws: Workspace; detail?: boolean }) {
   )
 }
 
+function ScanStatus({ ws }: { ws: Workspace }) {
+  if (ws.state !== 'indexing' || !ws.scanChecked) return null
+  return (
+    <p className="micro scan-status">
+      {quantity(ws.scanChecked, 'item')} checked on this computer. You can keep using Elsewhere.
+    </p>
+  )
+}
+
 function WorkspaceRow({ ws }: { ws: Workspace }) {
   const { go } = useApp()
   return (
@@ -327,6 +336,7 @@ function WorkspaceRow({ ws }: { ws: Workspace }) {
         </button>
       </div>
       <Issues ws={ws} />
+      <ScanStatus ws={ws} />
       <NextStep ws={ws} />
       <Progress ws={ws} />
       <FolderMap ws={ws} />
@@ -361,6 +371,7 @@ function WorkspaceDetails({ ws }: { ws: Workspace }) {
         )}
       </header>
       <Issues ws={ws} />
+      <ScanStatus ws={ws} />
       <NextStep ws={ws} detail />
       <Progress ws={ws} all />
       <div className="local-folder">

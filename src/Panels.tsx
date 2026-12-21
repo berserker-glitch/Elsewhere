@@ -37,18 +37,23 @@ function Submit({
   disabled = false,
   danger = false,
   done,
+  pendingLabel,
+  onPending,
 }: {
   action: Action
   children: ReactNode
   disabled?: boolean
   danger?: boolean
   done?: (id: string | null) => void
+  pendingLabel?: string
+  onPending?: (pending: boolean) => void
 }) {
   const [pending, busy] = useState(false)
   const [error, fail] = useState('')
   const { refresh, open } = useApp()
   async function run() {
     busy(true)
+    onPending?.(true)
     fail('')
     try {
       const id = await api.action(action)
@@ -59,6 +64,7 @@ function Submit({
       fail(String(e))
     } finally {
       busy(false)
+      onPending?.(false)
     }
   }
   return (
@@ -75,7 +81,7 @@ function Submit({
         onClick={run}
       >
         {pending && <Spinner />}
-        {children}
+        {pending && pendingLabel ? pendingLabel : children}
       </button>
     </>
   )
@@ -595,13 +601,31 @@ function ShareFolder({ peer }: { peer: string }) {
 }
 
 function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
-  const { go, open, data } = useApp()
+  const { go, open, data, toast } = useApp()
   const [name, rename] = useState(invite?.name ?? '')
   const [path, choose] = useState('')
   const [selected, select] = useState<string[]>(peer ? [peer] : [])
   const [preview, review] = useState<Preview>()
-  const [pending, busy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [checked, setChecked] = useState<number | null>(null)
+  const scan = useRef<ReturnType<typeof api.preview> | null>(null)
+  const pending = checked !== null
   const [error, fail] = useState('')
+  useEffect(
+    () => () => {
+      const current = scan.current
+      scan.current = null
+      void current?.stop().catch(() => {})
+    },
+    [],
+  )
+  const stop = () => {
+    const current = scan.current
+    if (!current) return
+    scan.current = null
+    setChecked(null)
+    void current.stop().catch((e) => fail(String(e)))
+  }
   const browse = async () => {
     try {
       const result = await api.choose()
@@ -614,14 +638,23 @@ function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
     }
   }
   const inspect = async () => {
+    if (scan.current) return
     fail('')
-    busy(true)
+    setChecked(0)
+    const current = api.preview(path.trim(), (count) => {
+      if (scan.current === current) setChecked(count)
+    })
+    scan.current = current
     try {
-      review(await api.preview(path.trim()))
+      const result = await current.result
+      if (scan.current === current) review(result)
     } catch (e) {
-      fail(String(e))
+      if (scan.current === current) fail(String(e))
     } finally {
-      busy(false)
+      if (scan.current === current) {
+        scan.current = null
+        setChecked(null)
+      }
     }
   }
   const reviewedPath = preview?.path ?? path.trim()
@@ -632,8 +665,44 @@ function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
     : { type: 'create', name: workspaceName, path: reviewedPath, peers: selected }
   const sharingWith = invite?.members ?? data.devices.filter((d) => selected.includes(d.id))
   return (
-    <Dialog title={preview ? 'Review workspace' : invite ? 'Join ' + invite.name : 'New workspace'}>
-      {!preview ? (
+    <Dialog
+      title={
+        pending
+          ? 'Checking folder'
+          : preview
+            ? 'Review workspace'
+            : invite
+              ? 'Join ' + invite.name
+              : 'New workspace'
+      }
+      dismissOutside={false}
+      close={pending ? stop : undefined}
+    >
+      {pending ? (
+        <>
+          <section className="review">
+            <strong>
+              <FolderClosed weight="duotone" />
+              {workspaceName}
+            </strong>
+            <code>{path.trim()}</code>
+          </section>
+          <div className="scan-progress">
+            <Spinner />
+            <strong>
+              {checked ? quantity(checked, 'item') + ' checked' : 'Reading folder and ignore rules…'}
+            </strong>
+          </div>
+          <p role="status">
+            Large folders can take a few minutes. Nothing is shared until you review the results and click{' '}
+            <b>{invite ? 'Join workspace' : 'Create workspace'}</b>.
+          </p>
+          <div className="dialog-actions">
+            <span className="micro grow">Stopping keeps your choices.</span>
+            <button onClick={stop}>Stop checking</button>
+          </div>
+        </>
+      ) : !preview ? (
         <>
           <div>
             <label className="label" htmlFor="local-path">
@@ -643,13 +712,12 @@ function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
               <input
                 id="local-path"
                 data-initial-focus
-                disabled={pending}
                 placeholder="Enter a local folder path"
                 value={path}
                 onChange={(e) => choose(e.target.value)}
                 spellCheck={false}
               />
-              <button disabled={pending} onClick={browse}>
+              <button onClick={browse}>
                 <FolderOpen />
                 Browse
               </button>
@@ -664,7 +732,6 @@ function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
             <Field label="Workspace name">
               <input
                 value={name}
-                disabled={pending}
                 onChange={(e) => rename(e.target.value)}
                 maxLength={64}
                 placeholder={folderName || 'Uses the folder name by default'}
@@ -678,17 +745,11 @@ function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
           ) : (
             <Checklist selected={selected} select={select} />
           )}
-          {pending && <p className="micro">Checking this folder and its ignore rules…</p>}
           {error && <Hint kind="error">{error}</Hint>}
           <div className="dialog-actions">
             <button onClick={() => open(null)}>Cancel</button>
-            <button
-              className="primary"
-              onClick={inspect}
-              disabled={!workspaceName || !path.trim() || pending}
-            >
-              {pending ? <Spinner /> : 'Review folder'}
-              {!pending && <ChevronRight />}
+            <button className="primary" onClick={inspect} disabled={!workspaceName || !path.trim()}>
+              Review folder <ChevronRight />
             </button>
           </div>
         </>
@@ -754,8 +815,18 @@ function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
             </Hint>
           )}
           <div className="dialog-actions">
-            <button onClick={() => review(undefined)}>Back</button>
-            <Submit action={action} done={(id) => go('workspaces', id ?? undefined)}>
+            <button disabled={saving} onClick={() => review(undefined)}>
+              Back
+            </button>
+            <Submit
+              action={action}
+              onPending={setSaving}
+              pendingLabel={invite ? 'Joining workspace…' : 'Creating workspace…'}
+              done={(id) => {
+                go('workspaces', id ?? undefined)
+                toast(invite ? 'Joined ' + workspaceName : 'Created ' + workspaceName)
+              }}
+            >
               {invite ? 'Join workspace' : 'Create workspace'}
             </Submit>
           </div>
@@ -810,7 +881,7 @@ function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
     }
   }
   return (
-    <Dialog title={info?.folder ? 'Server folder linked' : 'Set up server folder'}>
+    <Dialog title={info?.folder ? 'Server folder linked' : 'Set up server folder'} dismissOutside={false}>
       <section className="review">
         <strong>
           <Computer os="server" />
@@ -891,7 +962,17 @@ function ServerDialog({ ws, peer }: { ws: Workspace; peer: string }) {
             disabled={saving || !name.trim() || invalidName}
             onClick={create}
           >
-            {saving ? <Spinner /> : <FolderClosed />}Create and sync
+            {saving ? (
+              <>
+                <Spinner />
+                Creating folder…
+              </>
+            ) : (
+              <>
+                <FolderClosed />
+                Create and sync
+              </>
+            )}
           </button>
         )}
       </div>

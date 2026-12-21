@@ -331,7 +331,7 @@ impl Root {
         Ok(hasher.finalize().to_hex().to_string())
     }
 
-    pub fn preview(path: &Path) -> Result<Preview> {
+    pub fn preview(path: &Path, progress: impl FnMut(u64) -> Result<()>) -> Result<Preview> {
         let root = Root::open(path)?;
         ensure!(
             root.meta(PRIVATE)?.is_none()
@@ -344,7 +344,7 @@ impl Root {
             ..Default::default()
         };
         let filters = filter(&report.rules)?;
-        let skipped = root.walk(&filters, |_, m| {
+        let skipped = root.walk(&filters, progress, |_, m| {
             if m.is_dir() {
                 report.folders += 1;
             } else {
@@ -361,8 +361,10 @@ impl Root {
     pub fn walk(
         &self,
         rules: &Gitignore,
+        mut progress: impl FnMut(u64) -> Result<()>,
         mut visit: impl FnMut(&str, &Metadata) -> Result<()>,
     ) -> Result<Skipped> {
+        let mut checked = 0;
         let mut stack = vec![String::new()];
         let mut skipped = Skipped::default();
         while let Some(parent) = stack.pop() {
@@ -386,6 +388,9 @@ impl Root {
                     Err(e) if e.kind() == ErrorKind::NotFound => continue,
                     Err(e) => return Err(e.into()),
                 };
+                // Ignored entries also take time to inspect and must remain cancellable.
+                checked += 1;
+                progress(checked)?;
                 let reason = if link(&meta) {
                     Some("Link or junction")
                 } else if !meta.is_dir() && !meta.is_file() {

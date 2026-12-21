@@ -318,6 +318,13 @@ header + .section-label {
 .workspace-main {
   padding: 14px 16px;
 }
+.scan-status {
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.workspace .scan-status {
+  margin-inline: 16px;
+}
 .workspace-main .grow strong {
   font-size: 15px;
 }

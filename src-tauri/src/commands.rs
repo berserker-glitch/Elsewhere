@@ -1,5 +1,12 @@
 use elsewhere_engine::{Invitation, Node, Preview, Settings, Snapshot};
 use serde::Deserialize;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
 use tauri::State;
 type Reply<T> = Result<T, String>;
 
@@ -80,7 +87,9 @@ pub enum Action {
 fn execute(app: &tauri::AppHandle, node: &Node, action: Action) -> anyhow::Result<Option<String>> {
     match action {
         Action::Settings { settings } => {
-            let previous = node.settings().start_at_login;
+            let old = node.settings();
+            let enable_updates = !old.auto_update && settings.auto_update;
+            let previous = old.start_at_login;
             let changed = settings.start_at_login != previous;
             if changed {
                 crate::startup::apply(app, settings.start_at_login)?;
@@ -90,6 +99,9 @@ fn execute(app: &tauri::AppHandle, node: &Node, action: Action) -> anyhow::Resul
                     crate::startup::apply(app, previous)?;
                 }
                 return Err(error);
+            }
+            if enable_updates {
+                crate::updates::request(app);
             }
         }
         Action::Create { name, path, peers } => {
@@ -180,10 +192,53 @@ pub async fn pick_folder() -> Reply<Option<String>> {
         .await;
     Ok(picked.map(|p| p.path().to_string_lossy().to_string()))
 }
+// The desktop has one workspace dialog. A late stop from an older scan must
+// never cancel the next one. Zero is idle, including when the channel ID is 0.
+#[derive(Default)]
+pub struct PreviewScan(Arc<AtomicU64>);
+
+impl PreviewScan {
+    fn stop(&self, id: u32) {
+        let _ = self
+            .0
+            .compare_exchange(u64::from(id) + 1, 0, Ordering::Relaxed, Ordering::Relaxed);
+    }
+}
+
 #[tauri::command]
-pub async fn preview_folder(node: State<'_, Node>, path: String) -> Reply<Preview> {
+pub fn stop_preview(scan: State<'_, PreviewScan>, id: u32) {
+    scan.stop(id);
+}
+
+#[tauri::command]
+pub async fn preview_folder(
+    node: State<'_, Node>,
+    scan: State<'_, PreviewScan>,
+    path: String,
+    progress: tauri::ipc::Channel<u64>,
+) -> Reply<Preview> {
     let node = node.inner().clone();
-    blocking(move || node.preview(path)).await
+    let active = scan.0.clone();
+    let id = progress.id();
+    let token = u64::from(id) + 1;
+    active.store(token, Ordering::Relaxed);
+    let result = blocking(move || {
+        let mut sent = Instant::now();
+        node.preview_with_progress(path, |checked| {
+            anyhow::ensure!(
+                active.load(Ordering::Relaxed) == token,
+                "Folder check stopped."
+            );
+            if sent.elapsed() >= Duration::from_millis(250) {
+                progress.send(checked)?;
+                sent = Instant::now();
+            }
+            Ok(())
+        })
+    })
+    .await;
+    scan.stop(id);
+    result
 }
 #[tauri::command]
 pub async fn test_rules(text: String, path: String) -> Reply<elsewhere_engine::RuleMatch> {

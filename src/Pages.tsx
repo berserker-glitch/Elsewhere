@@ -458,7 +458,7 @@ export function SettingsPage({ onEditing }: { onEditing: (dirty: boolean) => voi
         />
         <Switch
           name="Automatic updates"
-          detail="Check GitHub for signed releases. Install and restart silently when minimized or in the tray and sync is idle."
+          detail="Check for updates each time you open Elsewhere. Install signed updates when sync is idle and the window is minimized or in the tray."
           on={draft.autoUpdate}
           toggle={() => edit({ ...draft, autoUpdate: !draft.autoUpdate })}
         />
