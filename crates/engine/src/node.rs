@@ -496,6 +496,15 @@ impl Node {
     pub fn save_rules(&self, id: &str, text: &str) -> Result<()> {
         self.local(id)?.save_rules(text, None)
     }
+    pub fn test_workspace_rules(
+        &self,
+        id: &str,
+        draft: &str,
+        input: &str,
+    ) -> Result<disk::RuleMatch> {
+        let local = self.local(id)?;
+        Root::checked(&local.root, &local.marker)?.test_path(draft, input)
+    }
     pub fn save_rules_if_unchanged(&self, id: &str, text: &str, original: &str) -> Result<()> {
         self.local(id)?.save_rules(text, Some(original))
     }

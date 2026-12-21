@@ -202,6 +202,7 @@ pub struct RuleMatch {
     pub excluded: bool,
     pub pattern: Option<String>,
     pub line: Option<usize>,
+    pub source: Option<String>,
 }
 
 /// Test draft rules against a relative name without inspecting or changing any files.
@@ -227,6 +228,7 @@ pub fn test_rules(text: &str, input: &str) -> Result<RuleMatch> {
         excluded: matched.is_some_and(|g| !g.is_whitelist()),
         pattern: matched.map(|g| g.original().to_owned()),
         line,
+        source: matched.map(|_| ".ignore".to_owned()),
     })
 }
 
@@ -306,6 +308,7 @@ pub struct Preview {
 pub struct SkippedEntry {
     pub path: String,
     pub reason: String,
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -434,6 +437,40 @@ impl Root {
         }
     }
 
+    /// Look only along this relative path. A hypothetical path may not exist.
+    pub fn test_path(&self, draft: &str, input: &str) -> Result<RuleMatch> {
+        let shared = test_rules(draft, input)?;
+        if shared.excluded || input == ".ignore" {
+            return Ok(shared);
+        }
+        let normalized = input.replace('\\', "/");
+        let path = normalized.trim_end_matches('/');
+        let mut rules = Filters::new("")?;
+        self.load_git(&mut rules, "")?;
+        for end in path
+            .match_indices('/')
+            .map(|(i, _)| i)
+            .chain(std::iter::once(path.len()))
+        {
+            let parent = &path[..end];
+            let directory = end < path.len() || normalized.ends_with('/');
+            if let Some(g) = rules.git_rule(parent, directory)
+                && (!g.is_whitelist() || end == path.len())
+            {
+                return Ok(RuleMatch {
+                    excluded: !g.is_whitelist(),
+                    source: g.from().map(|p| p.to_string_lossy().into_owned()),
+                    pattern: Some(g.original().to_owned()),
+                    line: None,
+                });
+            }
+            if end < path.len() && self.meta(parent)?.is_some_and(|m| m.is_dir()) {
+                self.load_git(&mut rules, parent)?;
+            }
+        }
+        Ok(shared)
+    }
+
     fn exclusive(&self, path: &str, bytes: &[u8]) -> Result<()> {
         let mut file = self
             .dir
@@ -518,12 +555,16 @@ impl Root {
                 // Ignored entries also take time to inspect and must remain cancellable.
                 checked += 1;
                 progress(checked)?;
+                let mut source = None;
                 let reason = if link(&meta) {
                     Some("Link or junction")
                 } else if !meta.is_dir() && !meta.is_file() {
                     Some("Unsupported file type")
                 } else {
-                    rules.direct(&path, meta.is_dir()).map(Glob::original)
+                    rules.direct(&path, meta.is_dir()).map(|g| {
+                        source = g.from();
+                        g.original()
+                    })
                 };
                 if let Some(reason) = reason {
                     skipped.count += 1;
@@ -536,6 +577,7 @@ impl Root {
                         };
                         skipped.sample.push(SkippedEntry {
                             path: name,
+                            source: source.map(|p| p.to_string_lossy().into_owned()),
                             reason: reason.chars().take(256).collect(),
                         });
                     }

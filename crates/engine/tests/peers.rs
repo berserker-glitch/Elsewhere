@@ -441,7 +441,22 @@ async fn nested_gitignore_prunes_before_preview_and_follows_live_edits() -> Resu
             .iter()
             .any(|s| s.path == "site/node_modules/")
     );
-    a.node.create("Projects", &root, &[])?;
+    let id = a.node.create("Projects", &root, &[])?;
+    let result = a
+        .node
+        .test_workspace_rules(&id, "", "site/node_modules/pkg/a.js")?;
+    assert!(result.excluded);
+    assert_eq!(result.source.as_deref(), Some("site/.gitignore"));
+    assert!(
+        !a.node
+            .test_workspace_rules(&id, "", "site/keep.log")?
+            .excluded
+    );
+    assert!(
+        a.node
+            .test_workspace_rules(&id, "*.log", "site/keep.log")?
+            .excluded
+    );
     wait_state(&a.node, |s| {
         s.workspaces[0].state == "local" && s.workspaces[0].files == 5
     })
