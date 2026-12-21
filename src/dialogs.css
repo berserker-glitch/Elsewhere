@@ -330,6 +330,13 @@ details .skip-list {
   text-align: right;
   font-size: 12px;
 }
+.skip-list bdi {
+  display: block;
+  color: var(--soft);
+}
+.rule-tester .micro {
+  overflow-wrap: anywhere;
+}
 .skip-list small {
   padding-top: 8px;
 }

@@ -44,9 +44,10 @@ export interface Offer {
 }
 export interface SkipSummary {
   skipped: number
-  skippedSample: { path: string; reason: string }[]
+  skippedSample: { path: string; reason: string; source: string | null }[]
 }
 export interface RuleMatch {
+  source: string | null
   excluded: boolean
   pattern: string | null
   line: number | null
@@ -139,7 +140,7 @@ export const api = {
       stop: () => invoke<void>('stop_preview', { id: progress.id }),
     }
   },
-  testRules: (text: string, path: string) => invoke<RuleMatch>('test_rules', { text, path }),
+  testRules: (id: string, text: string, path: string) => invoke<RuleMatch>('test_rules', { id, text, path }),
   copy: (code: string) => invoke<void>('copy_code', { code }),
   restart: () => invoke<void>('restart'),
 }

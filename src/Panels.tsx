@@ -469,7 +469,10 @@ function SkippedList({ summary }: { summary: SkipSummary }) {
       {summary.skippedSample.map((item) => (
         <div key={item.path}>
           <code>{item.path}</code>
-          <span title={item.reason}>{item.reason}</span>
+          <span>
+            {item.source && <bdi>{item.source}</bdi>}
+            {item.reason}
+          </span>
         </div>
       ))}
       {summary.skipped > summary.skippedSample.length && (
@@ -481,7 +484,7 @@ function SkippedList({ summary }: { summary: SkipSummary }) {
   )
 }
 
-function RuleTester({ text }: { text: string }) {
+function RuleTester({ id, text }: { id: string; text: string }) {
   const [path, setPath] = useState('')
   const [result, update] = useState<RuleMatch | string | null>(null)
   useEffect(() => {
@@ -490,7 +493,7 @@ function RuleTester({ text }: { text: string }) {
     let active = true
     const timer = window.setTimeout(() => {
       void api
-        .testRules(text, path)
+        .testRules(id, text, path)
         .then((out) => {
           if (active) update(out)
         })
@@ -502,7 +505,7 @@ function RuleTester({ text }: { text: string }) {
       active = false
       window.clearTimeout(timer)
     }
-  }, [text, path])
+  }, [id, text, path])
   return (
     <div className="rule-tester">
       <label className="filter">
@@ -530,7 +533,9 @@ function RuleTester({ text }: { text: string }) {
             </b>
             {result.pattern ? (
               <>
-                {result.line ? ' by line ' + result.line : ' by'} · <code>{result.pattern}</code>
+                {' by '}
+                <bdi>{result.source}</bdi>
+                {result.line ? ' line ' + result.line : ''} · <code>{result.pattern}</code>
               </>
             ) : path === '.ignore' ? (
               ' · The workspace always shares this file.'
@@ -725,7 +730,7 @@ function WorkspaceDialog({ invite, peer }: { invite?: Offer; peer?: string }) {
             <p className="micro">
               {invite
                 ? 'Choose an empty folder to download a copy, or an existing one to combine files.'
-                : 'Select the folder you want to keep in sync. You can review it before sharing.'}
+                : 'Review before sharing. Elsewhere automatically follows .gitignore files in this folder and its subfolders.'}
             </p>
           </div>
           {!invite && (
@@ -1034,8 +1039,8 @@ function WorkspaceAction({ ws, type }: { ws: Workspace; type: Panel['type'] }) {
     return (
       <Dialog title="Ignore rules">
         <p>
-          <b>{ws.name}</b> shares this .ignore file. Write one Git-style pattern per line. Excluding files
-          leaves existing copies in place.
+          <b>{ws.name}</b> already follows .gitignore files in each folder. Add extra exclusions to the shared
+          .ignore below, one pattern per line. Existing copies stay in place.
         </p>
         <textarea
           data-initial-focus
@@ -1047,7 +1052,7 @@ function WorkspaceAction({ ws, type }: { ws: Workspace; type: Panel['type'] }) {
           placeholder={'node_modules/\ntarget/\n*.tmp\n!keep.tmp'}
           spellCheck={false}
         />
-        <RuleTester text={text} />
+        <RuleTester id={ws.id} text={text} />
         {original !== ws.rules ? (
           <Hint kind="warn">
             The .ignore file changed while you were editing.{' '}

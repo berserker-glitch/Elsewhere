@@ -241,8 +241,14 @@ pub async fn preview_folder(
     result
 }
 #[tauri::command]
-pub async fn test_rules(text: String, path: String) -> Reply<elsewhere_engine::RuleMatch> {
-    blocking(move || elsewhere_engine::test_rules(&text, &path)).await
+pub async fn test_rules(
+    node: State<'_, Node>,
+    id: String,
+    text: String,
+    path: String,
+) -> Reply<elsewhere_engine::RuleMatch> {
+    let node = node.inner().clone();
+    blocking(move || node.test_workspace_rules(&id, &text, &path)).await
 }
 #[tauri::command]
 pub fn copy_code(code: String) -> Reply<()> {
