@@ -492,6 +492,33 @@ async fn gitignore_blocks_transfers_both_ways_and_keeps_prior_copies() -> Result
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ignoring_previously_indexed_tree_retires_multiple_pages_without_deletes() -> Result<()> {
+    let a = Computer::new("Desk").await?;
+    let root = a.folder("Repo")?;
+    let deps = root.join("node_modules");
+    fs::create_dir(&deps)?;
+    for i in 0..525 {
+        fs::write(deps.join(i.to_string()), b"x")?;
+    }
+    a.node.create("Repo", &root, &[])?;
+    wait_state(&a.node, |s| {
+        s.workspaces[0].state == "local" && s.workspaces[0].files == 525
+    })
+    .await?;
+    fs::write(root.join(".gitignore"), b"node_modules/\n")?;
+    let done = wait_state(&a.node, |s| {
+        s.workspaces[0].state == "local" && s.workspaces[0].skipped == 1
+    })
+    .await?;
+    assert_eq!(done.workspaces[0].files, 1);
+    assert_eq!(done.workspaces[0].bytes, 14);
+    assert!(done.workspaces[0].deletions.is_none());
+    assert_eq!(fs::read_dir(&deps)?.count(), 525);
+    a.node.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stopping_preview_preserves_the_folder_and_allows_retry() -> Result<()> {
     let a = Computer::new("Desk").await?;
     let root = a.folder("Review")?;
