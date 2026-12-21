@@ -92,7 +92,7 @@ pub(crate) struct Status {
     pub approved: Option<String>,
     pub review: Option<RuleReview>,
     pub rules: Rules,
-    pub matcher: Option<ignore::gitignore::Gitignore>,
+    pub matcher: Option<Arc<disk::Filters>>,
     pub transfers: BTreeMap<String, Transfer>,
     pub errors: BTreeMap<String, String>,
     pub jobs: usize,
@@ -184,7 +184,7 @@ impl Local {
                 && state
                     .matcher
                     .as_ref()
-                    .is_some_and(|rules| !disk::ignored(rules, path, directory)),
+                    .is_some_and(|rules| !rules.excluded(path, directory)),
             "This path is excluded."
         );
         Ok(())

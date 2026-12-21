@@ -92,10 +92,6 @@ fn matching_rule<'a>(rules: &'a Gitignore, path: &str, directory: bool) -> Optio
     rules.matched(path, directory).inner().copied()
 }
 
-pub(crate) fn ignored(rules: &Gitignore, path: &str, directory: bool) -> bool {
-    matching_rule(rules, path, directory).is_some_and(|g| !g.is_whitelist())
-}
-
 /// Index matchers by their containing directory. Never consult global Git
 /// configuration or any ancestor of the selected workspace.
 pub(crate) struct Filters {
@@ -402,6 +398,22 @@ impl Root {
         Ok(text)
     }
 
+    fn load_git(&self, filters: &mut Filters, parent: &str) -> Result<()> {
+        let name = if parent.is_empty() {
+            ".gitignore".into()
+        } else {
+            format!("{parent}/.gitignore")
+        };
+        // Avoid checking every ancestor separately in the common case where
+        // this directory has no rules. Never follow a linked rules file.
+        match self.dir.symlink_metadata(&name) {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e).with_context(|| format!("Cannot inspect {name}")),
+            Ok(m) if link(&m) || m.is_dir() => Ok(()),
+            Ok(_) => filters.add_git(parent, &self.read_filter(&name)?),
+        }
+    }
+
     fn exclusive(&self, path: &str, bytes: &[u8]) -> Result<()> {
         let mut file = self
             .dir
@@ -437,8 +449,8 @@ impl Root {
             rules: root.read_rules()?,
             ..Default::default()
         };
-        let filters = filter(&report.rules)?;
-        let skipped = root.walk(&filters, progress, |_, m| {
+        let mut filters = Filters::new(&report.rules)?;
+        let skipped = root.walk(&mut filters, progress, |_, m| {
             if m.is_dir() {
                 report.folders += 1;
             } else {
@@ -454,7 +466,7 @@ impl Root {
 
     pub fn walk(
         &self,
-        rules: &Gitignore,
+        rules: &mut Filters,
         mut progress: impl FnMut(u64) -> Result<()>,
         mut visit: impl FnMut(&str, &Metadata) -> Result<()>,
     ) -> Result<Skipped> {
@@ -462,6 +474,7 @@ impl Root {
         let mut stack = vec![String::new()];
         let mut skipped = Skipped::default();
         while let Some(parent) = stack.pop() {
+            self.load_git(rules, &parent)?;
             let dir = if parent.is_empty() { "." } else { &parent };
             for e in self.dir.read_dir(dir)? {
                 let e = e?;
@@ -490,9 +503,7 @@ impl Root {
                 } else if !meta.is_dir() && !meta.is_file() {
                     Some("Unsupported file type")
                 } else {
-                    matching_rule(rules, &path, meta.is_dir())
-                        .filter(|g| !g.is_whitelist())
-                        .map(Glob::original)
+                    rules.direct(&path, meta.is_dir()).map(Glob::original)
                 };
                 if let Some(reason) = reason {
                     skipped.count += 1;

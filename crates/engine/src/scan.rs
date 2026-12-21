@@ -103,7 +103,7 @@ impl Local {
 
     fn full(&self, root: &Root, changes: &mut Changes) -> Result<()> {
         let text = root.read_rules()?;
-        let rules = disk::filter(&text)?;
+        let mut rules = disk::Filters::new(&text)?;
         let rules_meta = root.meta(".ignore")?;
         let changed = self.observe(root, ".ignore", rules_meta.as_ref(), true)?;
         let entry = self.db.get(&self.id, ".ignore")?.map(|i| i.entry);
@@ -129,7 +129,7 @@ impl Local {
         self.db.begin_scan(&self.id)?;
         let mut reported = Instant::now();
         let skipped = root.walk(
-            &rules,
+            &mut rules,
             |checked| {
                 ensure!(self.available(), "Workspace paused.");
                 if reported.elapsed() >= Duration::from_secs(1) {
@@ -166,7 +166,7 @@ impl Local {
                 last = old.seq;
                 let p = &old.entry.path;
                 let hidden = self.db.is_hidden(&self.id, p)?;
-                if disk::ignored(&rules, p, old.entry.kind == Kind::Directory) {
+                if rules.excluded(p, old.entry.kind == Kind::Directory) {
                     if !hidden {
                         self.db.put(&self.id, &old.entry, old.modified, true)?;
                     }
@@ -182,7 +182,7 @@ impl Local {
         let mut state = self.state.lock();
         let was_approved = state.approved.take().as_deref() == Some(&pending.token);
         state.skipped = skipped;
-        state.matcher = Some(rules);
+        state.matcher = Some(Arc::new(rules));
         state.rules = Rules { entry, text };
         if changed {
             state.review = None;
@@ -246,7 +246,7 @@ impl Local {
             for path in paths {
                 let meta = root.meta(&path)?;
                 let directory = meta.as_ref().is_some_and(|m| m.is_dir());
-                if disk::ignored(&filters, &path, directory) {
+                if filters.excluded(&path, directory) {
                     continue;
                 }
                 disk::validate_path(&path)?;
