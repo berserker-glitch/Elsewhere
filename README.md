@@ -1,0 +1,82 @@
+# Elsewhere
+
+<img src="elsewhere-logo.svg" alt="Elsewhere" width="72">
+
+Elsewhere is a Rust desktop preview for keeping folders in sync across your computers. A workspace links **one local folder per participating computer**. Create another workspace to sync a different set of folders, even on the same computers.
+
+## Try the Windows preview
+
+Open `target/release/elsewhere.exe` to run the built app directly, or use the x64 setup program in `target/release/bundle/nsis/`. The app uses Microsoft WebView2.
+
+After the first launch, Elsewhere starts automatically when you sign in. Change **Settings → Desktop → Start Elsewhere at login** and select **Save changes** to turn this on or off for this computer. With **Keep running in the tray** enabled, automatic launches stay in the tray. Otherwise the main window opens. If you move the standalone EXE, quit the running copy and open it from its new location once to update the startup path.
+
+**Start with disposable folders.** A workspace merges files in both directions, including future deletions. Keep an independent backup of important data.
+
+1. Open Elsewhere on both computers. Give each computer a recognizable name in **Settings** and save the changes.
+2. On the first computer, choose **Link a computer** and copy the private code. Keep the dialog open. The code expires after five minutes and can only be used once.
+3. On the second computer, choose **Enter a code** and paste it. Check that the short verification codes match on both screens, then approve on the first computer. Linking alone shares no folders.
+4. Choose **New workspace**, name it, select a local folder and check the computers to invite. Review the local contents and the selected computers.
+5. On each invited computer, open **Workspaces**, choose **Choose folder** and select a different local path. Review the folder before joining. Files unique to either side will be shared.
+6. Open the workspace to check progress and individual computer status. **Notify when ready** asks for one confirmation from the selected computer. The request lasts until the app quits.
+
+Direct connections are the default. Use a reachable local network or an existing VPN. To use Iroh discovery and relay services across networks, enable **Internet discovery and relays** in Settings on each computer, save and restart. The services can see connection metadata. File transfers are encrypted. A computer that has the latest version needs to be online to supply it.
+
+## What stays local
+
+Each workspace has an optional shared UTF-8 `.ignore` file at its root. The editor accepts Git-style rules and can test a relative path against unsaved changes. Append a slash to test a directory. For example, these rules exclude build outputs and logs except for `keep.log`.
+
+```gitignore
+node_modules/
+target/
+*.log
+!keep.log
+```
+
+New exclusions leave existing copies in place. If an incoming change could expose previously excluded files, review it locally. Click the skipped count in workspace details for examples from the last full scan.
+
+- The private `.elsewhere` directory holds the folder identity, partial downloads and recovery copies. Leave it in place. The **Recovery** button opens the saved copies. Check disk usage regularly because recovery has no automatic retention limit yet.
+- Elsewhere preserves concurrent versions and holds batches of 50 or more missing paths for review. If a volume disappears or its identity changes, reconnect the correct folder before rescanning.
+- The preview supports ordinary files and directories. It skips links and junctions. Incompatible names, permission errors or case collisions can interrupt a scan. Avoid live databases, virtual machine disks and folders managed by other sync tools.
+- Closing the window keeps the engine in the tray by default where supported. Use **Quit Elsewhere** to stop it. Pause blocks transfers for that workspace. Unlinking keeps existing files.
+
+## Keyboard shortcuts
+
+| Action | Windows and Linux |
+| --- | --- |
+| Search workspaces and commands | Ctrl+K |
+| New workspace | Ctrl+N |
+| Link a computer | Ctrl+L |
+| Workspaces, computers, activity | Ctrl+1, Ctrl+2, Ctrl+3 |
+| Settings | Ctrl+, |
+| Toggle sidebar | Ctrl+\ |
+| Back and forward | Alt+Left, Alt+Right |
+| Save ignore rules | Ctrl+Enter |
+| All shortcuts | ? |
+
+Use Command in place of Ctrl on macOS.
+
+## Build and test
+
+The project uses Rust 2024, Tauri 2, React and TypeScript. Install a current stable Rust toolchain, Node.js 22 and the Tauri build prerequisites for the target OS. Run these commands from the project root.
+
+```sh
+npm ci
+cargo test --workspace
+npm run package -- --bundles nsis
+```
+
+The last command produces the Windows installer. For a desktop executable without an installer, use `npm run package -- --no-bundle`. The app embeds the compiled frontend. These build commands do not start a development server.
+
+To build a universal DMG on a Mac with Xcode Command Line Tools, run the following from the project root.
+
+```sh
+npm ci
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npm run package -- --target universal-apple-darwin --bundles dmg
+```
+
+Find the disk image in `target/universal-apple-darwin/release/bundle/dmg/`. Drag Elsewhere into Applications before opening it so the login item uses the installed path. Allow local network access when prompted to connect to nearby computers.
+
+The integration tests use isolated encrypted peers, temporary profiles and local folders on one machine. They cover pairing and cancellation, separate memberships, offline conflicts, ignore rules, deletion review, missing folder identity, transfer interruption and prioritization of small changes. Real network speed, power consumption, macOS and Linux desktop behavior still need hardware testing.
+
+The original [product brief](Elsewhere.md) describes the longer-term design and performance targets. The [interactive prototype](work/elsewhere-sync.html) simulates two workspaces with different members.
