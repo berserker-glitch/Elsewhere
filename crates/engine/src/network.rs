@@ -24,6 +24,12 @@ pub(crate) struct Seen {
     pub active: BTreeMap<String, Summary>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Announcement {
+    Request,
+    Reply,
+}
+
 impl Node {
     pub(crate) fn address(&self, device: &Device) -> Result<EndpointAddr> {
         device.validate()?;
@@ -170,7 +176,7 @@ impl Node {
                 }
             }
             Request::Hello(hello) => {
-                self.accept_hello(peer, hello)?;
+                self.accept_hello(peer, hello, Announcement::Request)?;
                 if self.0.server.is_some()
                     && let Some(source) = source
                 {
@@ -247,7 +253,7 @@ impl Node {
                     };
                     retry = 1;
                     let active = info.active.clone();
-                    self.accept_hello(peer, info)?;
+                    self.accept_hello(peer, info, Announcement::Reply)?;
                     for (id, summary) in active {
                         if !summary.ready
                             || summary.paused
@@ -373,7 +379,7 @@ impl Node {
         })
     }
 
-    fn accept_hello(&self, peer: &str, hello: Hello) -> Result<()> {
+    fn accept_hello(&self, peer: &str, hello: Hello, source: Announcement) -> Result<()> {
         ensure!(
             hello.device.id == peer && hello.offers.len() <= 128 && hello.active.len() <= 128,
             "Invalid peer announcement."
@@ -389,7 +395,12 @@ impl Node {
                 !c.blocked.contains(peer) && c.contacts(self.id()).contains_key(peer),
                 "Computer unlinked."
             );
-            if let Some(device) = c.peers.get_mut(peer) {
+            // Each peer sends one request at a time. The reply to our own request
+            // can cross that stream and predate an invitation or a revocation.
+            // Only the owner's request stream may change the membership list.
+            if source == Announcement::Request
+                && let Some(device) = c.peers.get_mut(peer)
+            {
                 *device = hello.device.clone();
                 let granted: BTreeSet<_> = hello.offers.iter().map(|o| o.id.as_str()).collect();
                 c.offers
@@ -409,9 +420,12 @@ impl Node {
                             ws.offer = offer.clone();
                         }
                     } else if c
-                        .dismissed
+                        .offers
                         .get(&offer.id)
-                        .is_none_or(|rev| *rev < offer.revision)
+                        .is_none_or(|old| old.owner == peer && old.revision <= offer.revision)
+                        && c.dismissed
+                            .get(&offer.id)
+                            .is_none_or(|rev| *rev < offer.revision)
                     {
                         new_invite |= !c.offers.contains_key(&offer.id);
                         c.offers.insert(offer.id.clone(), offer.clone());
@@ -475,4 +489,60 @@ impl Node {
         ensure!(local.ready(), "Workspace is not ready.");
         Ok(local)
     }
+}
+
+#[tokio::test]
+async fn delayed_replies_cannot_revoke_or_resurrect_an_invitation() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let node = Node::isolated(dir.path()).await?;
+    let owner = Device {
+        id: iroh::SecretKey::generate().public().to_string(),
+        name: "Owner".into(),
+        os: "linux".into(),
+        addrs: vec![],
+    };
+    let peer = owner.id.clone();
+    node.edit(|c| {
+        c.peers.insert(peer.clone(), owner.clone());
+        Ok(())
+    })?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let empty = Hello {
+        device: owner.clone(),
+        offers: vec![],
+        active: BTreeMap::new(),
+    };
+    let mut invited = empty.clone();
+    invited.offers.push(Offer {
+        id: id.clone(),
+        owner: peer.clone(),
+        name: "Shared".into(),
+        revision: 1,
+        members: BTreeMap::from([
+            (peer.clone(), owner),
+            (node.id().to_owned(), node.profile()),
+        ]),
+    });
+    node.accept_hello(&peer, invited.clone(), Announcement::Request)?;
+    node.accept_hello(&peer, empty.clone(), Announcement::Reply)?;
+    assert!(node.0.catalog.read().offers.contains_key(&id));
+    let original = &invited.offers[0];
+    let mut refreshed = original.clone();
+    refreshed
+        .members
+        .get_mut(&peer)
+        .unwrap()
+        .addrs
+        .push("127.0.0.1:43127".parse()?);
+    assert!(original.same_invitation(&refreshed));
+    refreshed.revision += 1;
+    assert!(!original.same_invitation(&refreshed));
+    refreshed.revision -= 1;
+    refreshed.members.remove(&peer);
+    assert!(!original.same_invitation(&refreshed));
+    node.accept_hello(&peer, empty, Announcement::Request)?;
+    node.accept_hello(&peer, invited, Announcement::Reply)?;
+    assert!(node.0.catalog.read().offers.is_empty());
+    node.shutdown().await;
+    Ok(())
 }

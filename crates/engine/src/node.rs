@@ -377,7 +377,7 @@ impl Node {
             "You already have a folder in this workspace."
         );
         let disk = Root::bind(&root, &marker)?;
-        let ws = Workspace {
+        let mut ws = Workspace {
             offer,
             root,
             marker,
@@ -387,14 +387,17 @@ impl Node {
         let result = self.edit(|c| {
             if join {
                 ensure!(
-                    c.offers.get(&id) == Some(&ws.offer) && c.peers.contains_key(&ws.offer.owner),
+                    c.offers
+                        .get(&id)
+                        .is_some_and(|current| current.same_invitation(&ws.offer))
+                        && c.peers.contains_key(&ws.offer.owner),
                     "The invitation changed. Review it again."
                 );
                 ensure!(
                     ws.offer.members.keys().all(|id| !c.blocked.contains(id)),
                     "A member of this workspace was unlinked. Link it again first."
                 );
-                c.offers.remove(&id);
+                ws.offer = c.offers.remove(&id).context("Invitation withdrawn.")?;
             }
             ensure!(c.workspaces.len() < 128, "Workspace limit reached.");
             c.workspaces.insert(id.clone(), ws.clone());

@@ -238,8 +238,8 @@ function LinkDialog({ paste = false }: { paste?: boolean }) {
       )}
       {!data.relaysActive && !data.outgoing && (
         <p className="micro">
-          Use the same network or VPN. For separate networks, turn on Internet discovery in Settings on both
-          computers.
+          Use a local network, VPN or reachable Elsewhere server. For other networks, enable Internet
+          discovery on both computers.
         </p>
       )}
       {error && <Hint kind="error">{error}</Hint>}

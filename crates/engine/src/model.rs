@@ -67,6 +67,20 @@ pub(crate) struct Offer {
 }
 
 impl Offer {
+    pub fn same_invitation(&self, other: &Self) -> bool {
+        // Only network routes may change without another review.
+        self.id == other.id
+            && self.owner == other.owner
+            && self.name == other.name
+            && self.revision == other.revision
+            && self.members.len() == other.members.len()
+            && self.members.iter().all(|(id, device)| {
+                other.members.get(id).is_some_and(|next| {
+                    device.id == next.id && device.name == next.name && device.os == next.os
+                })
+            })
+    }
+
     pub fn check(&self, owner: &str, me: &str) -> Result<()> {
         ensure!(
             uuid::Uuid::parse_str(&self.id)?.to_string() == self.id,
