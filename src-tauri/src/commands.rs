@@ -1,0 +1,189 @@
+use elsewhere_engine::{Invitation, Node, Preview, Settings, Snapshot};
+use serde::Deserialize;
+use tauri::State;
+type Reply<T> = Result<T, String>;
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Action {
+    Settings {
+        settings: Settings,
+    },
+    Create {
+        name: String,
+        path: String,
+        peers: Vec<String>,
+    },
+    Join {
+        id: String,
+        path: String,
+    },
+    SetMembers {
+        id: String,
+        peers: Vec<String>,
+    },
+    Dismiss {
+        id: String,
+    },
+    Pause {
+        id: String,
+        paused: bool,
+    },
+    Rescan {
+        id: String,
+    },
+    ApproveDeletions {
+        id: String,
+        token: String,
+    },
+    Rules {
+        id: String,
+        text: String,
+        original: String,
+    },
+    ResolveRules {
+        id: String,
+        accept: bool,
+    },
+    Folder {
+        id: String,
+        recovery: bool,
+    },
+    CopyPath {
+        id: String,
+    },
+    Watch {
+        id: String,
+        peer: Option<String>,
+    },
+    Leave {
+        id: String,
+    },
+    Unlink {
+        id: String,
+    },
+    Approve {
+        id: String,
+        accept: bool,
+    },
+    CancelInvite,
+    CancelLink {
+        check: String,
+    },
+    ClearActivity,
+}
+
+fn execute(app: &tauri::AppHandle, node: &Node, action: Action) -> anyhow::Result<()> {
+    match action {
+        Action::Settings { settings } => {
+            let previous = node.settings().start_at_login;
+            let changed = settings.start_at_login != previous;
+            if changed {
+                crate::startup::apply(app, settings.start_at_login)?;
+            }
+            if let Err(error) = node.set_settings(settings) {
+                if changed {
+                    crate::startup::apply(app, previous)?;
+                }
+                return Err(error);
+            }
+        }
+        Action::Create { name, path, peers } => {
+            node.create(&name, path, &peers)?;
+        }
+        Action::Join { id, path } => {
+            node.join(&id, path)?;
+        }
+        Action::SetMembers { id, peers } => node.set_members(&id, &peers)?,
+        Action::Dismiss { id } => node.dismiss(&id)?,
+        Action::Pause { id, paused } => node.pause(&id, paused)?,
+        Action::Rescan { id } => node.rescan(&id)?,
+        Action::ApproveDeletions { id, token } => node.approve_deletions(&id, &token)?,
+        Action::Rules { id, text, original } => {
+            node.save_rules_if_unchanged(&id, &text, &original)?
+        }
+        Action::ResolveRules { id, accept } => node.resolve_rules(&id, accept)?,
+        Action::Folder { id, recovery } => {
+            open::that(node.folder_path(&id, recovery)?)?;
+        }
+        Action::CopyPath { id } => {
+            let workspace = node
+                .snapshot()?
+                .workspaces
+                .into_iter()
+                .find(|w| w.id == id)
+                .ok_or_else(|| anyhow::anyhow!("Workspace no longer exists."))?;
+            arboard::Clipboard::new()?.set_text(workspace.path)?;
+        }
+        Action::Watch { id, peer } => node.watch_destination(&id, peer)?,
+        Action::Leave { id } => node.leave(&id)?,
+        Action::Unlink { id } => node.unlink(&id)?,
+        Action::Approve { id, accept } => node.approve(&id, accept)?,
+        Action::CancelInvite => node.cancel_invitation(),
+        Action::CancelLink { check } => node.cancel_link(&check),
+        Action::ClearActivity => node.clear_activity()?,
+    }
+    Ok(())
+}
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> Reply<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub async fn action(app: tauri::AppHandle, node: State<'_, Node>, action: Action) -> Reply<()> {
+    let node = node.inner().clone();
+    blocking(move || execute(&app, &node, action)).await
+}
+#[tauri::command]
+pub async fn snapshot(node: State<'_, Node>) -> Reply<Snapshot> {
+    let node = node.inner().clone();
+    blocking(move || node.snapshot()).await
+}
+#[tauri::command]
+pub async fn invitation(node: State<'_, Node>) -> Reply<Invitation> {
+    node.invitation().map_err(|e| format!("{e:#}"))
+}
+#[tauri::command]
+pub async fn link(node: State<'_, Node>, code: String) -> Reply<()> {
+    node.link(&code).await.map_err(|e| format!("{e:#}"))
+}
+#[tauri::command]
+pub async fn pick_folder() -> Reply<Option<String>> {
+    let picked = rfd::AsyncFileDialog::new()
+        .set_title("Choose a local workspace folder")
+        .pick_folder()
+        .await;
+    Ok(picked.map(|p| p.path().to_string_lossy().to_string()))
+}
+#[tauri::command]
+pub async fn preview_folder(node: State<'_, Node>, path: String) -> Reply<Preview> {
+    let node = node.inner().clone();
+    blocking(move || node.preview(path)).await
+}
+#[tauri::command]
+pub async fn test_rules(text: String, path: String) -> Reply<elsewhere_engine::RuleMatch> {
+    blocking(move || elsewhere_engine::test_rules(&text, &path)).await
+}
+#[tauri::command]
+pub fn copy_code(code: String) -> Reply<()> {
+    if !code.starts_with("elsewhere1.") || code.len() > 8192 {
+        return Err("Invalid invitation.".into());
+    }
+    arboard::Clipboard::new()
+        .and_then(|mut c| c.set_text(code))
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn restart(app: tauri::AppHandle) {
+    app.request_restart();
+}
