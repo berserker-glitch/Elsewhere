@@ -61,15 +61,19 @@ pub(crate) fn validate_path(path: &str) -> Result<()> {
 }
 
 pub(crate) fn filter(text: &str) -> Result<Gitignore> {
+    compile_rules(".ignore", text)
+}
+
+fn compile_rules(source: &str, text: &str) -> Result<Gitignore> {
     ensure!(
         text.len() <= MAX_RULES && !text.contains('\0'),
-        "Use a UTF-8 .ignore file of at most 64 KB."
+        "Use a UTF-8 {source} file of at most 64 KB."
     );
     let mut builder = GitignoreBuilder::new("");
-    for (i, line) in text.lines().enumerate() {
+    for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
         builder
             .add_line(None, line)
-            .with_context(|| format!("Invalid .ignore rule on line {}", i + 1))?;
+            .with_context(|| format!("Invalid {source} rule on line {}", i + 1))?;
     }
     Ok(builder.build()?)
 }
@@ -288,22 +292,26 @@ impl Root {
     }
 
     pub fn read_rules(&self) -> Result<String> {
-        let Some(m) = self.meta(".ignore")? else {
+        self.read_filter(".ignore")
+    }
+
+    fn read_filter(&self, path: &str) -> Result<String> {
+        let Some(m) = self.meta(path)? else {
             return Ok(String::new());
         };
         ensure!(
             m.is_file() && m.len() <= MAX_RULES as u64,
-            "Use a regular .ignore file up to 64 KB."
+            "Use a regular {path} file up to 64 KB."
         );
         let mut text = String::new();
         self.dir
-            .open(".ignore")?
+            .open(path)?
             .take(MAX_RULES as u64 + 1)
             .read_to_string(&mut text)
-            .context("The .ignore file must contain UTF-8 text.")?;
+            .with_context(|| format!("{path} must contain UTF-8 text."))?;
         ensure!(
             text.len() <= MAX_RULES,
-            "Use a regular .ignore file up to 64 KB."
+            "Use a regular {path} file up to 64 KB."
         );
         Ok(text)
     }
